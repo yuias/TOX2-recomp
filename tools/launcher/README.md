@@ -232,6 +232,17 @@ from its own context, so no repository URL is committed):
 `tox2-launcher --version` prints these values, and `go version -m tox2-launcher.exe` shows the
 `-trimpath` and `CGO_ENABLED=0` build settings.
 
+`package.ps1` (PowerShell 7) builds the Windows launcher from the current commit with these values
+filled in and writes `build/launcher/tox2recomp-launcher-<hash>.zip`. The archive holds the launcher,
+its notices, this README, and the repository's `README.md`, `LICENSE`, `THIRD_PARTY_NOTICES.md` and
+`docs/` at their usual paths. The commit must already be pushed, because the launcher clones it, and
+the packaged files must have no uncommitted changes. `-SourceRepo` overrides the URL of the remote
+`origin`, and `-AllowUnpushed` skips the push check for a local test.
+
+```
+pwsh -NoProfile -File tools/launcher/package.ps1
+```
+
 ### Third-party notices
 
 `THIRD_PARTY_NOTICES.txt` holds the licence texts of the Go standard library and of every module
