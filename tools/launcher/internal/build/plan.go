@@ -75,8 +75,11 @@ func Plan(c Config) []Command {
 	slash := filepath.ToSlash
 	jobs := max(c.Jobs, 1)
 
+	// --fresh: this step runs only when it is not recorded as done, for example
+	// after the toolchain changed, and CMake keeps the old compiler and
+	// toolchain file in an existing cache.
 	configure := []string{
-		c.Tools.CMake, "--preset", "release",
+		c.Tools.CMake, "--preset", "release", "--fresh",
 		"-DTOX2_EBOOT_BIN=" + slash(filepath.Join(c.Work.Inputs(), "EBOOT.BIN")),
 		"-DTOX2_PUP=" + slash(filepath.Join(c.Work.Inputs(), "PS3UPDAT.PUP")),
 		"-DTOX2_ENABLE_DLSS=OFF",

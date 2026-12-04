@@ -3,12 +3,18 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
+
+	"tox2-recomp/tools/launcher/internal/pins"
+	"tox2-recomp/tools/launcher/internal/ui"
 )
 
 // Exit codes documented in the usage text.
@@ -16,7 +22,7 @@ const (
 	exitOK          = 0
 	exitFailure     = 1
 	exitUsage       = 2
-	exitInputRefuse = 3 // input refused by validation; returned once the flow is wired
+	exitInputRefuse = 3 // input refused by validation
 	exitInterrupted = 130
 )
 
@@ -53,6 +59,7 @@ Source:
 
 Other:
   --version             print the launcher version, source commit and repository
+  --licenses            print the notices of the software inside this launcher
   --help                print this text
 
 Exit codes: 0 success, 1 failure, 2 usage error, 3 input refused by validation,
@@ -66,11 +73,23 @@ type options struct {
 	skipGameInput, keepWork   bool
 	noDialogs                 bool
 	sourceRepo, sourceRef     string
-	showVersion               bool
+	showVersion, showLicenses bool
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	// The console belongs to this process alone after a double-click; it closes
+	// at exit, so the last lines are kept on screen until Enter.
+	owns := ui.OwnsConsole()
+	restore := ui.SetupConsole()
+	// SIGTERM is what Go reports for a closed console window.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	if owns {
+		ui.PressEnterToClose()
+	}
+	restore()
+	os.Exit(code)
 }
 
 func parseArgs(args []string) (options, error) {
@@ -90,6 +109,7 @@ func parseArgs(args []string) (options, error) {
 	fs.StringVar(&o.sourceRepo, "source-repo", "", "")
 	fs.StringVar(&o.sourceRef, "source-ref", "", "")
 	fs.BoolVar(&o.showVersion, "version", false, "")
+	fs.BoolVar(&o.showLicenses, "licenses", false, "")
 	if err := fs.Parse(args); err != nil {
 		return o, err
 	}
@@ -102,7 +122,12 @@ func parseArgs(args []string) (options, error) {
 	return o, nil
 }
 
-func run(args []string, stdout, stderr io.Writer) int {
+// licensesText is what --licenses prints.
+func licensesText() string {
+	return "No third-party notices are embedded in this build of the launcher.\n"
+}
+
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	o, err := parseArgs(args)
 	if errors.Is(err, flag.ErrHelp) {
 		fmt.Fprint(stdout, usageText)
@@ -126,19 +151,66 @@ func run(args []string, stdout, stderr io.Writer) int {
 			version, orNone(ref), orNone(repo))
 		return exitOK
 	}
+	if o.showLicenses {
+		fmt.Fprint(stdout, licensesText())
+		return exitOK
+	}
 
 	if repo == "" || ref == "" {
 		fmt.Fprintf(stderr, "tox2-launcher: this build has no source to build from; "+
 			"pass --source-repo and --source-ref\n")
 		return exitUsage
 	}
-	if strings.HasPrefix(ref, "-") {
-		fmt.Fprintf(stderr, "tox2-launcher: --source-ref must be a commit, not an option\n")
+	if strings.HasPrefix(repo, "-") {
+		fmt.Fprintf(stderr, "tox2-launcher: --source-repo must be a URL or a path, not an option\n")
+		return exitUsage
+	}
+	// Checked here because the checkout runs only after the downloads of the
+	// first steps and the player's consent.
+	if !fullCommit.MatchString(ref) {
+		fmt.Fprintf(stderr, "tox2-launcher: the source commit %q is not a full commit hash (40 hexadecimal digits)\n", ref)
 		return exitUsage
 	}
 
-	fmt.Fprintln(stderr, "tox2-launcher: the build flow is not implemented yet")
-	return exitFailure
+	if err := platformSupported(); err != nil {
+		fmt.Fprintf(stderr, "tox2-launcher: %v\n", err)
+		return exitFailure
+	}
+	target, err := pins.LoadTarget()
+	if err != nil {
+		fmt.Fprintf(stderr, "tox2-launcher: %v\n", err)
+		return exitFailure
+	}
+	tools, err := pins.Tools()
+	if err != nil {
+		fmt.Fprintf(stderr, "tox2-launcher: %v\n", err)
+		return exitFailure
+	}
+
+	f := &flow{
+		o:              o,
+		repo:           repo,
+		ref:            strings.ToLower(ref),
+		target:         target,
+		tools:          tools,
+		s:              newSteps(),
+		out:            stdout,
+		errOut:         stderr,
+		p:              ui.NewConsoleProgress(stdout),
+		launcherCommit: sourceCommit,
+	}
+	f.releasesURL = releasesURL(sourceRepo, o.sourceRepo)
+	return f.run(ctx)
+}
+
+// releasesURL returns the page of launcher releases, derived from the injected
+// repository. A repository chosen with --source-repo says nothing about where
+// releases are published, so it gives none.
+func releasesURL(injected, override string) string {
+	if override != "" || !strings.HasPrefix(injected, "https://") {
+		return ""
+	}
+	return strings.TrimSuffix(injected, ".git") + "/releases"
 }
 
 func orNone(s string) string {

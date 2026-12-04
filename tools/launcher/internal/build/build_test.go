@@ -158,7 +158,7 @@ func TestPlanGolden(t *testing.T) {
 	}
 
 	configure := func(msvcArgs ...string) []string {
-		args := []string{cmake, "--preset", "release",
+		args := []string{cmake, "--preset", "release", "--fresh",
 			"-DTOX2_EBOOT_BIN=/w/inputs/EBOOT.BIN", "-DTOX2_PUP=/w/inputs/PS3UPDAT.PUP",
 			"-DTOX2_ENABLE_DLSS=OFF", "-DPython3_EXECUTABLE=/w/tools/python/python.exe"}
 		args = append(args, msvcArgs...)
