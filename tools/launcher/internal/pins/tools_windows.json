@@ -1,0 +1,44 @@
+[
+  {
+    "name": "llvm",
+    "version": "23.1.6",
+    "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/clang+llvm-23.1.6-x86_64-pc-windows-msvc.tar.zst",
+    "sha256": "7623f582089983c1cb51030cf1996514b19464e5669099571b399e8543770155",
+    "size": 276226344,
+    "format": "tar.zst",
+    "strip": "clang+llvm-23.1.6-x86_64-pc-windows-msvc"
+  },
+  {
+    "name": "cmake",
+    "version": "4.4.4",
+    "url": "https://github.com/Kitware/CMake/releases/download/v4.4.4/cmake-4.4.4-windows-x86_64.zip",
+    "sha256": "bace36e94b31c68ab6fa295f26dfa11219e0701cf7c94b0284a7d1cb13dac536",
+    "size": 54400562,
+    "format": "zip",
+    "strip": "cmake-4.4.4-windows-x86_64"
+  },
+  {
+    "name": "ninja",
+    "version": "1.13.2",
+    "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip",
+    "sha256": "07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65",
+    "size": 291570,
+    "format": "zip"
+  },
+  {
+    "name": "mingit",
+    "version": "2.56.1.2",
+    "url": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/MinGit-2.56.1.2-64-bit.zip",
+    "sha256": "e9a9cad9be796c049d2bf709aadb728d85615011675b8e0c67548bda66f30d28",
+    "size": 52686313,
+    "format": "zip"
+  },
+  {
+    "name": "python",
+    "version": "3.14.10",
+    "url": "https://www.python.org/ftp/python/3.14.10/python-3.14.10-embed-amd64.zip",
+    "sha256": "90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159",
+    "size": 12619664,
+    "format": "zip"
+  }
+]
