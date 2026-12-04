@@ -65,5 +65,27 @@
     "sha256": "40d09d7e3ee369b84c7fb47cb76e773c54f2614e24d72fbcbf38a3821f67f86b",
     "size": 3380682,
     "format": "zip"
+  },
+  {
+    "name": "vulkan-sdk",
+    "version": "1.4.363.1",
+    "url": "https://sdk.lunarg.com/sdk/download/1.4.363.1/windows/vulkansdk-windows-X64-1.4.363.1.exe",
+    "sha256": "c02932bd9a968b22d404536108adaacac908c081cd6b0113f5bfefc523dd0a6a",
+    "size": 303066832,
+    "format": "file",
+    "embedded": [
+      {
+        "name": "com.lunarg.vulkan.core/1.4.363.1Lib.7z",
+        "offset": 240787022,
+        "size": 61453879,
+        "sha256": "af7b2f42563c6734cf5fd5942f20b2386f2732ee7c3c7c403a06f4f01a1d4c53"
+      },
+      {
+        "name": "com.lunarg.vulkan.core/1.4.363.1Include.7z",
+        "offset": 238792439,
+        "size": 1994543,
+        "sha256": "f0da072ce5cca5a40d014e4a410c6401dd67c58499df45ac6dafb62f34042b08"
+      }
+    ]
   }
 ]
