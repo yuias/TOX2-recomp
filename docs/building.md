@@ -291,8 +291,8 @@ when one differs from the pin, and the output pins below catch a real problem.
   `libsre_prx` entry (`4.93`). A damaged or truncated download fails the HMAC check. A PUP of another
   firmware version is refused by the pin; Sony publishes only the latest firmware, so a 4.93 PUP must
   come from an earlier download. The tested file is 206197916 bytes with SHA-256
-  `158471fd834f8ea8036136b6aab43cd86c7ba73d79ca30e0af3c0fe0001cf365`; the hash of the PUP itself is
-  not enforced.
+  `158471fd834f8ea8036136b6aab43cd86c7ba73d79ca30e0af3c0fe0001cf365`, recorded in the `pup` entry
+  of `config/target.json`; the CMake build does not enforce the hash of the PUP itself.
 - For `libsre.reloc.elf`: the input `libsre.prx` must match the `libsre_prx` pin, and the base
   address (`0x011d0000`, a multiple of 64 KiB) comes from the `libsre_reloc_elf` entry. Every
   relocation record must apply to bytes that equal the value for the unrelocated, pre-linked file,
