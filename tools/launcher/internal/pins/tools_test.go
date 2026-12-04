@@ -37,7 +37,7 @@ func TestPinsComplete(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"llvm", "cmake", "ninja", "mingit", "python"} {
+	for _, want := range []string{"llvm", "cmake", "ninja", "mingit", "python", "xwin", "vs-channel-manifest", "vc-crt-redist"} {
 		if !names[want] {
 			t.Errorf("no pin named %s", want)
 		}

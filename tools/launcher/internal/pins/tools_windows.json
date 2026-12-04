@@ -40,5 +40,30 @@
     "sha256": "90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159",
     "size": 12619664,
     "format": "zip"
+  },
+  {
+    "name": "xwin",
+    "version": "0.10.0",
+    "url": "https://github.com/Jake-Shadle/xwin/releases/download/0.10.0/xwin-0.10.0-x86_64-pc-windows-msvc.tar.gz",
+    "sha256": "96e83665ef5c1406aabd0be603a8d08e67e604f36fda630b6807ee948a614e26",
+    "size": 3074443,
+    "format": "tar.gz",
+    "strip": "xwin-0.10.0-x86_64-pc-windows-msvc"
+  },
+  {
+    "name": "vs-channel-manifest",
+    "version": "18.12.1",
+    "url": "https://download.visualstudio.microsoft.com/download/pr/646c5a89-4d3a-4f43-985e-9c4c6771f304/43d701483efafe057301cc5ab9567ab82967689fe70ef3c2a9917118251f6497/VisualStudio.18.Release.chman",
+    "sha256": "438bbe003e8d7785e944a76470ee17c592ea2f6c9225b70d609e42283f0c161d",
+    "size": 118478,
+    "format": "file"
+  },
+  {
+    "name": "vc-crt-redist",
+    "version": "14.52.37029",
+    "url": "https://download.visualstudio.microsoft.com/download/pr/aad09a18-fd5d-45d3-91e5-9fc87e932d9f/40d09d7e3ee369b84c7fb47cb76e773c54f2614e24d72fbcbf38a3821f67f86b/Microsoft.VC.14.52.CRT.Redist.X64.base.vsix",
+    "sha256": "40d09d7e3ee369b84c7fb47cb76e773c54f2614e24d72fbcbf38a3821f67f86b",
+    "size": 3380682,
+    "format": "zip"
   }
 ]
