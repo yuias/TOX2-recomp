@@ -92,6 +92,7 @@ func ProvisionVulkan(ctx context.Context, d workdir.Dir, pin pins.Tool, p ui.Pro
 
 	// Both archives are checked before either is read: a wrong offset or a changed
 	// installer layout must stop here, not inside the 7z decoder.
+	p.Done()
 	p.Step("Checking the archives inside the installer")
 	sections := make([]*io.SectionReader, len(archives))
 	for i, a := range archives {
@@ -132,6 +133,7 @@ func ProvisionVulkan(ctx context.Context, d workdir.Dir, pin pins.Tool, p ui.Pro
 	}
 	defer root.Close()
 
+	p.Done()
 	p.Step("Unpacking the shaderc library and headers")
 	for i, vf := range vulkanFiles {
 		if err := extractSevenZip(sections[i], archives[i].Size, vf.members, root); err != nil {

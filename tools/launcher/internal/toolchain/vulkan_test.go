@@ -260,8 +260,9 @@ func TestProvisionVulkanExtractsSixFiles(t *testing.T) {
 	if !fetch.MarkerMatches(sdk, fx.pin.SHA256) {
 		t.Error("the marker does not hold the installer hash")
 	}
-	if p.dones != 1 {
-		t.Errorf("progress ended %d times, want 1", p.dones)
+	// Download, check and unpack each close their own step.
+	if p.dones != 3 {
+		t.Errorf("progress ended %d times, want 3", p.dones)
 	}
 	if leftovers, _ := filepath.Glob(d.Vulkan() + ".*"); len(leftovers) != 0 {
 		t.Errorf("staging leftovers: %v", leftovers)

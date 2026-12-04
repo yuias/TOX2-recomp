@@ -10,9 +10,10 @@ const (
 	WorkPeak int64 = 8354471936
 
 	// OutputSize is the size of the finished <game-dir>/tox2 folder: a walk of
-	// the assembled folder. It excludes shader_cache and the save data, which
-	// the game creates later.
-	OutputSize int64 = 182878208
+	// the assembled folder, re-measured after FFmpeg moved to the gyan.dev
+	// build. It excludes shader_cache and the save data, which the game
+	// creates later.
+	OutputSize int64 = 193847296
 
 	// PerJobPeak is the memory one parallel build job needs: the largest peak
 	// working set of any process in the build, clang++ compiling

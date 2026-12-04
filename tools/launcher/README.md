@@ -41,10 +41,10 @@ the output contains files decrypted from your copy of the game and must not be s
 | Resource | Approximate figure |
 | --- | --- |
 | Download | about 1.1 GB when the Microsoft toolchain is downloaded; less when Visual Studio is used |
-| Disk, work directory, at its largest | about 8 GB (the launcher requires about 9.2 GB free, which includes a 10 % margin) |
+| Disk, work directory, at its largest | about 8 GB, 7.8 GiB (the launcher requires about 9.2 GB, 8.6 GiB, free, which includes a 10 % margin) |
 | Disk, game folder | about 0.2 GB (the launcher requires about 0.2 GB free) |
-| RAM | at least about 1.1 GB, plus about 0.45 GB for each parallel compile job |
-| CPU time of the build | about 950 CPU-seconds; about 1,250 with downloads and unpacking |
+| RAM | at least about 2 GB (unpacking LLVM alone uses about 1.3 GB), plus about 0.45 GB for each parallel compile job |
+| CPU time | about 950 CPU-seconds for the build; about 1,000 for the whole run with Visual Studio, about 1,250 when the Microsoft toolchain is downloaded |
 
 The figures are approximate. They come from one clean run on a development machine and are rounded.
 The launcher checks free disk space on the work directory's drive and on the game folder's drive
