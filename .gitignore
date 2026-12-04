@@ -61,3 +61,4 @@ __pycache__/
 # Local builds of the launcher
 /tools/launcher/*.exe
 /tools/launcher/tox2-launcher
+!/tools/launcher/internal/build/
