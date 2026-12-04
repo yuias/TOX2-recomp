@@ -84,7 +84,7 @@ try {
     $pinFile = Join-Path $repoRoot 'cmake/ffmpeg.cmake'
     if (-not (Test-Path -LiteralPath $pinFile)) { throw "pin file not found: cmake/ffmpeg.cmake" }
     $pinText = Get-Content -LiteralPath $pinFile -Raw
-    $tag = Read-Pin $pinText 'TOX2_FFMPEG_RELEASE_TAG' 'autobuild-[0-9-]+'
+    $tag = Read-Pin $pinText 'TOX2_FFMPEG_RELEASE_TAG' '[0-9][0-9.]*'
     $asset = Read-Pin $pinText 'TOX2_FFMPEG_ASSET' '[A-Za-z0-9._-]+\.zip'
     $expectedHash = (Read-Pin $pinText 'TOX2_FFMPEG_SHA256' '[0-9A-Fa-f]{64}').ToLowerInvariant()
     $stem = $asset.Substring(0, $asset.Length - '.zip'.Length)
@@ -119,7 +119,7 @@ try {
             Remove-Item -LiteralPath $zipPath -Force
         }
         if (-not (Test-Path -LiteralPath $zipPath -PathType Leaf)) {
-            $url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/$tag/$asset"
+            $url = "https://github.com/GyanD/codexffmpeg/releases/download/$tag/$asset"
             [void][System.IO.Directory]::CreateDirectory($downloadDir)
             $partPath = "$zipPath.part"
             "ffmpeg: downloading $url"

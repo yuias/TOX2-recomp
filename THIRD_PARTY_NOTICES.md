@@ -134,23 +134,28 @@ also imports `libswresample`, none of whose functions the runtime calls). FFmpeg
 this repository and no FFmpeg binary is tracked. On Windows, `tools/fetch-ffmpeg.ps1` downloads a
 pinned, SHA-256 verified build into `generated/deps/ffmpeg` (`-From <zip>` takes a local copy of the
 pinned zip and applies the same check); the pin is in `cmake/ffmpeg.cmake`. The build copies the
-four DLLs, the FFmpeg `LICENSE.txt` and this notice next to `tox2_game` (`bin/` of the build
+four DLLs, the FFmpeg `LICENSE` (as `LICENSE.txt`) and this notice next to `tox2_game` (`bin/` of the build
 directory, the licence and notice under `bin/licenses/ffmpeg/`). Unless it says macOS,
 this section describes that Windows distribution; "FFmpeg on macOS" at its end covers the Mac.
 
 | | |
 | --- | --- |
-| Version | FFmpeg `n9.0.2-22-g46d8f462ee` (release/9.0 branch, 22 commits after tag `n9.0.2`) |
-| Build | BtbN FFmpeg-Builds, `win64-lgpl-shared`, release `autobuild-2026-10-06-13-06` |
-| Licence | GNU Lesser General Public License, version 3 or later (see below) |
+| Version | FFmpeg 9.1 (`LIBAVCODEC_VERSION_MAJOR` 63; source commit `74e4393595`) |
+| Build | gyan.dev `full_build-shared`, `ffmpeg-9.1-full_build-shared.zip` from release `9.1` of <https://github.com/GyanD/codexffmpeg> |
+| Licence | GNU General Public License, version 3 (see below) |
 
 ### Licence
 
-FFmpeg is licensed under the GNU Lesser General Public License, version 2.1 or later. This build
-is configured with `--enable-version3`, so the resulting libraries are distributed under the LGPL
-version 3 or later. It is not configured with `--enable-gpl` or `--enable-nonfree`, and no GPL or
-non-free component is included. The full licence text ships with the build as `LICENSE.txt` and must
-accompany any redistributed copy of the DLLs.
+The pinned build is a GPL build: its `README.txt` states `License: GPL v3`, and it includes
+GPL-licensed components such as x264 and x265. It is used only to build and run this project on the
+developer's own machine. The build output (the DLLs copied next to `tox2_game`) is never
+distributed. This project does not link against the DLLs and contains no FFmpeg code. Anyone who
+redistributes a build output that contains these DLLs must comply with the GPL for them, or replace
+them with an LGPL build of the same major versions. The build's `LICENSE` file is copied to
+`bin/licenses/ffmpeg/LICENSE.txt` together with this notice.
+
+The release was chosen because `GyanD/codexffmpeg` keeps every versioned release, while the dated
+autobuilds of other Windows builds are deleted after a few weeks and so break a pin.
 
 ### Dynamic loading and replacement
 
@@ -167,25 +172,19 @@ game's music and sound effects (`cellAtrac`) are silent.
 
 ### Source code
 
-- FFmpeg source at the exact commit of the build:
-  <https://github.com/FFmpeg/FFmpeg/tree/46d8f462eeb87ee1f704d8c44a0ee24fca471ad1>
-  (commit `46d8f462eeb87ee1f704d8c44a0ee24fca471ad1`).
-- Build scripts (toolchain, patches and the configuration of every bundled library) at the tag of
-  the pinned release:
-  <https://github.com/BtbN/FFmpeg-Builds/tree/autobuild-2026-10-06-13-06>.
-- The pinned release: <https://github.com/BtbN/FFmpeg-Builds/releases/tag/autobuild-2026-10-06-13-06>.
+- FFmpeg source at the commit of the build: <https://github.com/FFmpeg/FFmpeg/commit/74e4393595>.
+- Build configuration, the list of bundled libraries and links to their sources:
+  <https://www.gyan.dev/ffmpeg/builds/> (the `README.txt` of the archive names the commit and the
+  configuration).
+- The pinned release: <https://github.com/GyanD/codexffmpeg/releases/tag/9.1>.
 
 ### Libraries bundled in the build
 
-The `ffmpeg -version` configuration of the pinned build enables these external components, which
-are statically included in the DLLs under their own licences (see the build scripts above): iconv,
-zlib, libxml2, libvmaf, fontconfig, harfbuzz, freetype, fribidi, lcms2, Vulkan, dav1d, vorbis,
-rav1e, librsvg, gmp, lzma, liblcevc-dec, OpenCL, AMF, aom, chromaprint, ffnvcodec, libgme,
-kvazaar, aribb24, aribcaption, libass, libbluray, libjxl, mp3lame, opus, libplacebo, librist,
-libssh, theora, vpx, webp, zmq, lv2, libvpl, OpenAL, liboapv, opencore-amr (narrowband and
-wideband), openh264, openjpeg, openmpt, schannel, SDL2, snappy, soxr, srt, svtav1, twolame, uavs3d,
-VA-API, VapourSynth, vvenc, zimg and zvbi. This project uses only the H.264 and ATRAC3plus decoders
-and the colour conversion of `libswscale`.
+The full build includes many external libraries, statically linked into the DLLs under their own
+licences (the list is in the build's `README.txt` and on the gyan.dev page above). This project uses
+only the H.264 and ATRAC3plus decoders and the colour conversion of `libswscale`. The archive also
+holds `avformat`, `avfilter`, `avdevice`, the `ffmpeg`, `ffplay` and `ffprobe` programs, and import
+libraries; this project loads none of them and the build copies only the four DLLs named above.
 
 ### FFmpeg on macOS
 
@@ -193,8 +192,8 @@ On macOS the build uses no pinned FFmpeg and downloads none. The runtime loads t
 Homebrew FFmpeg (`brew install ffmpeg`) in place: `libavutil`, `libswresample`, `libswscale` and
 `libavcodec` as `lib<name>.<major>.dylib`, opened with `dlopen` by absolute path from the Homebrew
 `lib` directory that was compiled in. Nothing is linked, copied into the build output or
-redistributed. Homebrew's FFmpeg is a GPL-configured build (it includes x264 and x265), unlike the
-pinned LGPL build of the Windows distribution. This project loads it from the user's own
+redistributed. Homebrew's FFmpeg is a GPL-configured build (it includes x264 and x265), like the
+pinned Windows build. This project loads it from the user's own
 installation and never copies, bundles or redistributes it. The runtime uses only the H.264 and
 ATRAC3plus decoders and the conversion functions of `libswscale`. See
 [Movies](docs/movies.md#ffmpeg-on-macos).

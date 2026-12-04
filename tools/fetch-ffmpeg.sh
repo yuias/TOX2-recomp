@@ -134,7 +134,7 @@ else
 fi
 pin_file=$repo_root/cmake/ffmpeg.cmake
 [ -f "$pin_file" ] || die "pin file not found: cmake/ffmpeg.cmake"
-tag=$(read_pin TOX2_FFMPEG_RELEASE_TAG 'autobuild-[0-9-][0-9-]*') || exit 1
+tag=$(read_pin TOX2_FFMPEG_RELEASE_TAG '[0-9][0-9.]*') || exit 1
 asset=$(read_pin TOX2_FFMPEG_ASSET '[A-Za-z0-9._-][A-Za-z0-9._-]*\.zip') || exit 1
 expected_hash=$(read_pin TOX2_FFMPEG_SHA256 '[0-9A-Fa-f]\{64\}') || exit 1
 expected_hash=$(printf '%s' "$expected_hash" | tr 'A-F' 'a-f')
@@ -167,7 +167,7 @@ if [ -z "$zip_path" ]; then
         rm -f "$zip_path"
     fi
     if [ ! -f "$zip_path" ]; then
-        url=https://github.com/BtbN/FFmpeg-Builds/releases/download/$tag/$asset
+        url=https://github.com/GyanD/codexffmpeg/releases/download/$tag/$asset
         mkdir -p "$download_dir"
         part_path=$zip_path.part
         echo "ffmpeg: downloading $url"

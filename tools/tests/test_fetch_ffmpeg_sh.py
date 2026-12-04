@@ -21,13 +21,13 @@ TOOLS_DIR = Path(__file__).resolve().parents[1]
 SCRIPT = TOOLS_DIR / "fetch-ffmpeg.sh"
 SH = shutil.which("sh")
 
-TAG = "autobuild-2026-01-02-03-04"
-STEM = "ffmpeg-test-win64-lgpl-shared-9.0"
+TAG = "9.1"
+STEM = "ffmpeg-test-win64-shared"
 ASSET = f"{STEM}.zip"
 GOOD_ENTRIES = {
     f"{STEM}/bin/avcodec-62.dll": b"dll\n",
     f"{STEM}/include/libavcodec/avcodec.h": b"// header\n",
-    f"{STEM}/LICENSE.txt": b"licence\n",
+    f"{STEM}/LICENSE": b"licence\n",
 }
 
 # Stands in for curl: copies $CURL_FIXTURE to the --output file, or fails like a network error.
@@ -301,7 +301,7 @@ class FetchFfmpegShTest(unittest.TestCase):
     def test_download_is_verified_and_extracted(self):
         proc = self.run_script(fixture=self.zip)
         self.assertOk(proc)
-        url = f"https://github.com/BtbN/FFmpeg-Builds/releases/download/{TAG}/{ASSET}"
+        url = f"https://github.com/GyanD/codexffmpeg/releases/download/{TAG}/{ASSET}"
         self.assertIn(f"ffmpeg: downloading {url}", proc.stdout)
         self.assertIn(url, self.curl_log.read_text())
         self.assertTrue((self.final / "bin" / "avcodec-62.dll").is_file())

@@ -99,7 +99,7 @@ Run the analysis tools first (see [Analysis tools](analysis-tools.md)); this tak
   game reads its data: this one has a single archive of about 3 GB, so file offsets above 2 GiB
   must survive the `read` and `seek` code.
 - Movies: check the container and codecs of the game's files first. The first game used PAMF with
-  H.264 and ATRAC3plus, which the inherited code demuxes itself and decodes with FFmpeg as LGPL
+  H.264 and ATRAC3plus, which the inherited code demuxes itself and decodes with FFmpeg
   DLLs. This game uses Bink, which is not handled (see [Movies](movies.md)).
 
 ## 7. Licences

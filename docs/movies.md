@@ -71,7 +71,8 @@ stored but not acted on.
   frame-decoder interface that `cellAtrac` uses. Movies do not use them; they are described under
   [Audio](audio.md#cellatrac).
 
-On Windows, FFmpeg is used as the LGPL DLLs of a pinned build, loaded at run time (no import
+On Windows, FFmpeg is used as the DLLs of a pinned GPL build (the gyan.dev full build, used only
+locally and never redistributed), loaded at run time (no import
 libraries); on macOS it is Homebrew's installation (see [FFmpeg on macOS](#ffmpeg-on-macos)). For
 this game only the `cellAtrac` HLE uses it, once that code runs; the movie decoders are the unused
 part. See `THIRD_PARTY_NOTICES.md`. `tools/fetch-ffmpeg.ps1 [-From <zip>] [-Force]` downloads
@@ -97,8 +98,8 @@ On macOS there is no pin and no download. FFmpeg comes from Homebrew (`brew inst
   example `cannot load libavcodec.<major>.dylib from <directory>: <reason>`. They are loaded in place:
   nothing is linked, copied or put next to the executables. After a Homebrew upgrade that changes a
   major version, build again.
-- **Licence.** Homebrew's FFmpeg is a GPL-configured build (it includes x264 and x265), unlike the
-  pinned LGPL build of the Windows distribution. This project loads it from the user's own
+- **Licence.** Homebrew's FFmpeg is a GPL-configured build (it includes x264 and x265), like the
+  pinned Windows build. This project loads it from the user's own
   installation and never copies, bundles or redistributes it. The runtime uses only the H.264 and
   ATRAC3plus decoders and the conversion functions of `libswscale`.
 

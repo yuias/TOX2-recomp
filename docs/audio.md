@@ -304,7 +304,7 @@ decoder state is on the host.
   other formats. `fact` holds the sample count and, as its third value, the encoder delay; the valid
   audio is the decoder output from sample `delay` for `count` samples. A loop is the first `smpl`
   loop, in decoder output positions.
-- **Decoder.** Frames are decoded by FFmpeg's `atrac3plus` decoder through the pinned LGPL DLLs
+- **Decoder.** Frames are decoded by FFmpeg's `atrac3plus` decoder through the pinned FFmpeg DLLs
   (Homebrew's libraries on macOS; see [Movies](movies.md)), one frame per packet, synchronously inside `cellAtracDecode` under the
   guest lock (a frame takes tens of microseconds). The decoder is behind the
   `AtracFrameDecoder` interface (`media/atrac_decoder.h`), so the runtime core has no FFmpeg types.

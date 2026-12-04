@@ -60,13 +60,14 @@ function(tox2_media_find_ffmpeg)
     message(FATAL_ERROR
       "TOX2: FFmpeg in ${ffmpeg_dir} does not match the pin in cmake/ffmpeg.cmake. ${fetch_hint}")
   endif()
-  foreach(path include/libavcodec/avcodec.h LICENSE.txt)
+  foreach(path include/libavcodec/avcodec.h LICENSE)
     if(NOT EXISTS "${ffmpeg_dir}/${path}")
       message(FATAL_ERROR "TOX2: ${ffmpeg_dir}/${path} is missing. ${fetch_hint} -Force")
     endif()
   endforeach()
 
-  # DLL names carry the library major versions of the pinned build. avcodec imports swresample
+  # DLL names carry the library major versions of the pinned build, which also holds avformat,
+  # avfilter and avdevice; the runtime loads none of them. avcodec imports swresample
   # statically, so it is part of the set although the runtime calls none of its functions.
   set(ffmpeg_dlls "")
   foreach(stem avutil swresample swscale avcodec)
@@ -116,8 +117,8 @@ function(tox2_media_add)
     add_custom_command(OUTPUT "${licence_dir}/LICENSE.txt"
       COMMAND ${CMAKE_COMMAND} -E make_directory "${licence_dir}"
       COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${TOX2_FFMPEG_RESOLVED_DIR}/LICENSE.txt" "${licence_dir}/LICENSE.txt"
-      DEPENDS "${TOX2_FFMPEG_RESOLVED_DIR}/LICENSE.txt"
+        "${TOX2_FFMPEG_RESOLVED_DIR}/LICENSE" "${licence_dir}/LICENSE.txt"
+      DEPENDS "${TOX2_FFMPEG_RESOLVED_DIR}/LICENSE"
       VERBATIM)
     add_custom_command(OUTPUT "${licence_dir}/FFMPEG-NOTICE.txt"
       COMMAND ${CMAKE_COMMAND} -E make_directory "${licence_dir}"
