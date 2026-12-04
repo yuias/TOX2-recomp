@@ -83,6 +83,9 @@ the rest with `brew install llvm cmake ninja python ffmpeg`. Install the Vulkan 
 
 Run every command from the repository root.
 
+On Windows, players who only want to play can run the [launcher](tools/launcher/README.md) instead of
+the manual steps below; it downloads the build tools, builds the game and places it in your game folder.
+
 ### Windows
 
 1. Initialise the submodules:
