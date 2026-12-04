@@ -1,0 +1,96 @@
+name: launcher
+
+on:
+  push:
+    tags: ["launcher-v*"]
+  pull_request:
+    paths:
+      - "tools/launcher/**"
+      - "config/target.json"
+      - ".github/workflows/launcher.yml"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: tools/launcher
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/launcher/go.mod
+          cache-dependency-path: tools/launcher/go.sum
+      - run: go vet ./...
+      - run: go test -count=1 ./...
+      - run: go mod tidy -diff
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tools/launcher/go.mod
+          cache-dependency-path: tools/launcher/go.sum
+      - run: gofmt -l . | tee /dev/stderr | (! read)
+      - name: Regenerate the third-party notices
+        run: |
+          go run ./gen/notices
+          git diff --exit-code -- THIRD_PARTY_NOTICES.txt
+      - name: Build the binaries
+        env:
+          SOURCE_COMMIT: ${{ github.sha }}
+          SOURCE_REPO: ${{ github.server_url }}/${{ github.repository }}.git
+          REF_NAME: ${{ github.ref_name }}
+          IS_TAG: ${{ startsWith(github.ref, 'refs/tags/launcher-v') }}
+        run: |
+          if [ "$IS_TAG" = true ]; then
+            version="${REF_NAME#launcher-v}"
+            if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "the tag $REF_NAME does not end in a semantic version" >&2
+              exit 1
+            fi
+          else
+            version="dev-${SOURCE_COMMIT::7}"
+          fi
+          ldflags="-X main.version=$version -X main.sourceCommit=$SOURCE_COMMIT -X main.sourceRepo=$SOURCE_REPO"
+          mkdir -p ../../dist
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$ldflags" -o ../../dist/tox2-launcher.exe .
+          # The macOS flow is not implemented yet: build it to keep it compiling, but do not release it.
+          GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "$ldflags" -o "$RUNNER_TEMP/tox2-launcher-darwin-arm64" .
+          cp THIRD_PARTY_NOTICES.txt ../../dist/
+          cd ../../dist
+          sha256sum tox2-launcher.exe THIRD_PARTY_NOTICES.txt > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: launcher
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/launcher-v')
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: launcher
+          path: dist
+      - name: Create the release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" --title "$TAG" --verify-tag \
+            --notes "Launcher build of commit ${GITHUB_SHA}. Verify the files with SHA256SUMS.txt." \
+            tox2-launcher.exe THIRD_PARTY_NOTICES.txt SHA256SUMS.txt
