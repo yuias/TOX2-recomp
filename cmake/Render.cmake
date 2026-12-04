@@ -25,7 +25,9 @@ endfunction()
 
 # The run-time shader compiler is the SDK's static shaderc, located through $VULKAN_SDK. The
 # debug variant (shaderc_combinedd.lib) is built against the debug CRT (/MDd) and must be used
-# with Debug only; every other configuration uses the release library (/MD).
+# with Debug only; every other configuration uses the release library (/MD). The debug variant
+# comes from an optional SDK component, so it is required only when a Debug configuration can be
+# built.
 #
 # On macOS the SDK ships one libshaderc_combined.a for every configuration. $VULKAN_SDK (the SDK's
 # macOS directory) is tried first, then /usr/local, where the SDK's system-global install puts the
@@ -62,15 +64,29 @@ function(tox2_render_add_shaderc)
     return()
   endif()
 
+  get_property(multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+  if(multi_config OR CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(need_debug_lib TRUE)
+  else()
+    set(need_debug_lib FALSE)
+  endif()
+
   if(NOT DEFINED ENV{VULKAN_SDK} OR "$ENV{VULKAN_SDK}" STREQUAL "")
-    message(FATAL_ERROR
-      "TOX2: VULKAN_SDK is not set; expected $VULKAN_SDK/Lib/shaderc_combined.lib "
-      "and $VULKAN_SDK/Lib/shaderc_combinedd.lib")
+    if(need_debug_lib)
+      message(FATAL_ERROR
+        "TOX2: VULKAN_SDK is not set; expected $VULKAN_SDK/Lib/shaderc_combined.lib "
+        "and $VULKAN_SDK/Lib/shaderc_combinedd.lib")
+    endif()
+    message(FATAL_ERROR "TOX2: VULKAN_SDK is not set; expected $VULKAN_SDK/Lib/shaderc_combined.lib")
   endif()
   file(TO_CMAKE_PATH "$ENV{VULKAN_SDK}" sdk)
   set(release_lib "${sdk}/Lib/shaderc_combined.lib")
   set(debug_lib "${sdk}/Lib/shaderc_combinedd.lib")
-  foreach(lib ${release_lib} ${debug_lib})
+  set(required_libs "${release_lib}")
+  if(need_debug_lib)
+    list(APPEND required_libs "${debug_lib}")
+  endif()
+  foreach(lib IN LISTS required_libs)
     if(NOT EXISTS "${lib}")
       message(FATAL_ERROR "TOX2: missing ${lib} (expected under $VULKAN_SDK/Lib)")
     endif()
@@ -80,11 +96,14 @@ function(tox2_render_add_shaderc)
   endif()
 
   add_library(shaderc_combined STATIC IMPORTED GLOBAL)
-  set_target_properties(shaderc_combined PROPERTIES
-    IMPORTED_LOCATION "${release_lib}"
-    IMPORTED_LOCATION_DEBUG "${debug_lib}")
+  set_target_properties(shaderc_combined PROPERTIES IMPORTED_LOCATION "${release_lib}")
   target_include_directories(shaderc_combined SYSTEM INTERFACE "${sdk}/Include")
-  message(STATUS "TOX2: shaderc: shaderc_combined.lib / shaderc_combinedd.lib from $VULKAN_SDK/Lib")
+  if(need_debug_lib)
+    set_target_properties(shaderc_combined PROPERTIES IMPORTED_LOCATION_DEBUG "${debug_lib}")
+    message(STATUS "TOX2: shaderc: shaderc_combined.lib / shaderc_combinedd.lib from ${sdk}/Lib")
+  else()
+    message(STATUS "TOX2: shaderc: shaderc_combined.lib from ${sdk}/Lib")
+  endif()
 endfunction()
 
 # NVIDIA Streamline (DLSS) is optional. TOX2_ENABLE_DLSS: AUTO uses the SDK under TOX2_STREAMLINE_DIR when
