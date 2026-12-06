@@ -1,0 +1,11 @@
+# Native Windows build against an xwin splat (--use-winsysroot-style). Both the compiler driver and
+# lld-link get the sysroot: without /winsysroot, lld-link still searches an installed Visual Studio.
+set(TOX2_XWIN_ROOT "{{.Root}}")
+set(CMAKE_C_FLAGS_INIT "-Xmicrosoft-windows-sys-root ${TOX2_XWIN_ROOT} -fms-compatibility-version={{.Compat}}")
+set(CMAKE_CXX_FLAGS_INIT "${CMAKE_C_FLAGS_INIT}")
+set(CMAKE_EXE_LINKER_FLAGS_INIT "-Wl,/winsysroot:${TOX2_XWIN_ROOT}")
+set(CMAKE_SHARED_LINKER_FLAGS_INIT "-Wl,/winsysroot:${TOX2_XWIN_ROOT}")
+set(CMAKE_MODULE_LINKER_FLAGS_INIT "-Wl,/winsysroot:${TOX2_XWIN_ROOT}")
+# try_compile defaults to the Debug configuration, which links msvcrtd.lib. The splat has no debug
+# CRT libraries (xwin splat without --include-debug-libs), and only Release is built.
+set(CMAKE_TRY_COMPILE_CONFIGURATION Release)
