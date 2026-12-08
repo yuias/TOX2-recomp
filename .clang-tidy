@@ -47,6 +47,10 @@ CheckOptions:
   readability-identifier-naming.ProtectedMemberCase: lower_case
   readability-identifier-naming.ProtectedMemberSuffix: _
   readability-identifier-naming.PublicMemberCase: lower_case
+  # Static data members: clang-tidy does not tell class from struct here, so the trailing
+  # underscore is optional (Google uses it on class members, not on struct members).
+  readability-identifier-naming.ClassMemberCase: lower_case
+  readability-identifier-naming.ClassMemberIgnoredRegexp: '^[a-z][a-z0-9_]*_$'
 
   # --- Constants (Google) ---
   readability-identifier-naming.ConstexprVariableCase: CamelCase
