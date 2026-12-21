@@ -171,10 +171,11 @@ func TestPlanGolden(t *testing.T) {
 			"--symbol-prefix", "libsre", "--chunks", "4", "--out", "generated/ppu/libsre", "--max-unhandled", "0"},
 		{python, "-B", "tools/ps3tool.py", "spu-emit", "--eboot", "generated/inputs/EBOOT.elf",
 			"--libsre", "generated/inputs/libsre.reloc.elf", "--out", "generated/ppu/spu", "--max-unhandled", "0"},
+		{python, "-B", "tools/pvp/pvp_instrument.py", "--if-needed"},
 		{cmake, "--preset", "release", "-DTOX2_PPU_GENERATED_DIR=/w/src/generated/ppu"},
 		{cmake, "--build", "--preset", "release", "--target", "tox2_game", "--", "-j", "14"},
 	}
-	ids := []string{"configure", "inputs", "emit-eboot", "emit-libsre", "emit-spu", "configure-generated", "game"}
+	ids := []string{"configure", "inputs", "emit-eboot", "emit-libsre", "emit-spu", "pvp-instrument", "configure-generated", "game"}
 
 	for _, tc := range []struct {
 		name string
@@ -211,7 +212,7 @@ func TestPlanGolden(t *testing.T) {
 	t.Run("jobs below one", func(t *testing.T) {
 		c := cfg
 		c.Jobs = 0
-		last := Plan(c)[6].Args
+		last := Plan(c)[len(Plan(c))-1].Args
 		if !slices.Equal(last[len(last)-2:], []string{"-j", "1"}) {
 			t.Errorf("game command ends with %q, want -j 1", last[len(last)-2:])
 		}

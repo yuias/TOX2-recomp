@@ -50,6 +50,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <ctime>
@@ -59,6 +60,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <span>
@@ -68,6 +70,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/guest_dump.h"
 #include "core/guest_memory.h"
 #include "core/log.h"
 #include "core/param_sfo.h"
@@ -281,6 +284,21 @@ bool usesFuncFixed(Op op) { return op == Op::ListAutoLoad || op == Op::FixedSave
 
 std::uint32_t g_scratch = 0;
 bool g_busy = false;
+// Local VS's save (setNextLoadPick) and the last list pick; guarded by g_pick_mutex.
+std::mutex g_pick_mutex;
+std::string g_next_load_pick;
+std::string g_last_list_load_pick;
+
+std::string takeNextLoadPick() {
+    const std::lock_guard lock(g_pick_mutex);
+    return std::exchange(g_next_load_pick, std::string());
+}
+
+void setLastListLoadPick(const std::string& dir_name) {
+    const std::lock_guard lock(g_pick_mutex);
+    g_last_list_load_pick = dir_name;
+}
+
 std::int32_t g_last_error_dialog = 0;  // last CBRESULT error that raised a dialog (NOREPEAT)
 
 // sysutil_check_name_string on a guest or host string: 0 when valid, -1 for an invalid character
@@ -882,8 +900,21 @@ ListResult runListStep(OpState& s, Op op, std::uint32_t err_dialog, std::uint32_
 
     bool chose_new = false;
     const SaveEntry* chosen = nullptr;
+    if (op == Op::ListLoad) {
+        const std::string wanted = takeNextLoadPick();
+        if (!wanted.empty()) {
+            const auto found = std::find_if(entries.begin(), entries.end(),
+                                            [&wanted](const SaveEntry& entry) { return entry.dir_name == wanted; });
+            if (found != entries.end()) {
+                chosen = &*found;
+                logInfo("tox2: savedata: ListLoad2: '{}' picked for Local VS, no list shown", wanted);
+            } else {
+                logInfo("tox2: savedata: ListLoad2: Local VS save '{}' not found, showing the list", wanted);
+            }
+        }
+    }
     SaveDialogDriver& driver = saveDialogDriver();
-    for (;;) {
+    while (chosen == nullptr) {
         auto list = std::make_shared<SaveDialogContent>();
         list->kind = DialogKind::List;
         list->list_kind = op == Op::ListSave ? SaveListKind::Save : SaveListKind::Load;
@@ -928,6 +959,7 @@ ListResult runListStep(OpState& s, Op op, std::uint32_t err_dialog, std::uint32_
         return {false, kCellOk, new_dir};
     }
     logInfo("tox2: savedata: {}: entry '{}' chosen of {}", opName(op), chosen->dir_name, count);
+    if (op == Op::ListLoad) setLastListLoadPick(chosen->dir_name);
     return {false, kCellOk, chosen->dir_name};
 }
 
@@ -1303,11 +1335,22 @@ void runOp(Tox2PpuContext* ctx, std::uint8_t* base, Op op, std::uint32_t version
             "funcStat {:#x}, funcFile {:#x}, container {:#x}, userdata {:#x})",
             opName(op), version, dir_name != 0 && !usesSetList(op) ? getText(base, dir_name, kDirNameSize) : "",
             err_dialog, set_buf, func_stat, func_file, container, userdata);
+    // The game lists its saves once at boot, before the logos, and again when the title screen loads;
+    // the second call opens the pad boot gate.
+    static std::atomic<std::uint32_t> calls{0};
+    if (calls.fetch_add(1) + 1 >= 2) openPadBootGate();
 
     if (const int error =
                 checkArgs(base, op, version, dir_name, err_dialog, set_list, set_buf, func_select, func_stat)) {
         logError("tox2: savedata: {} parameter error {}", opName(op), error);
         ctx->gpr[3] = kErrorParam;
+        return;
+    }
+    // PvP characters or probed items are loaded over the save's own: saving now would write them into the save.
+    const bool writes_save = op == Op::AutoSave || op == Op::ListSave || op == Op::FixedSave;
+    if (writes_save && savingBlocked()) {
+        logInfo("tox2: savedata: {} refused while PvP characters or test items are loaded", opName(op));
+        ctx->gpr[3] = kErrorAccess;
         return;
     }
     if (g_busy) {
@@ -1340,6 +1383,8 @@ void runOp(Tox2PpuContext* ctx, std::uint8_t* base, Op op, std::uint32_t version
             savedataOp(state, op, err_dialog, dir_name, set_list, set_buf, func_select, func_stat, func_file, userdata);
     g_busy = false;
     logInfo("tox2: savedata: {} returns {:#x}", opName(op), code);
+    // A game loaded from disk replaces the characters and items in memory, so saving is safe again.
+    if (code == 0 && (op == Op::ListLoad || op == Op::FixedLoad || op == Op::AutoLoad)) saveLoaded();
     ctx->gpr[3] = code;
 }
 
@@ -1419,6 +1464,16 @@ void resetCellSaveData() {
     g_last_error_dialog = 0;
     // The scratch block stays allocated; the process allocator is reset by tests that reserve anew.
     g_scratch = 0;
+}
+
+void setNextLoadPick(std::string dir_name) {
+    const std::lock_guard lock(g_pick_mutex);
+    g_next_load_pick = std::move(dir_name);
+}
+
+std::string lastListLoadPick() {
+    const std::lock_guard lock(g_pick_mutex);
+    return g_last_list_load_pick;
 }
 
 }  // namespace tox2

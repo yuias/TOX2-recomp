@@ -54,10 +54,63 @@ memory (`--jobs` overrides it). Wall time depends on the number of CPU cores and
 ## Running it
 
 Double-click `tox2-launcher.exe`. It opens a folder dialog for the disc folder, then a file dialog for
-`PS3UPDAT.PUP`. Selecting the `PS3_GAME` folder itself also works. After the checks it prints the
-download plan and asks for the licences with `y`. The build then runs without further questions, so you
-can leave the computer after the first minutes. The window stays open at the end until you press
-Enter.
+`PS3UPDAT.PUP`. Selecting the `PS3_GAME` folder itself also works.
+
+The PvP launcher first asks whether your game is a disc folder or an `.iso` file. A **decrypted** disc
+image (`.iso`) is read in place: the launcher checks it and takes `EBOOT.BIN` out of it, the game is
+placed in a `tox2-pvp` folder next to the image, and the game reads its disc files straight from the
+image every time it starts. Nothing is unpacked, so no extra disk space is needed for the disc, but the
+`.iso` has to stay where it is (move it, and the game folder with it, together). An encrypted image (a
+1:1 disc dump) is refused: only its folder list is readable without the disc key. Only the Japanese disc
+(BLJS10188) is supported; another region's disc or image is refused right away. `--game-dir` also
+accepts the path of an `.iso`. After the checks it prints the download plan and asks for the licences
+with `y`. The build then runs without further questions, so you can leave the computer after the first
+minutes.
+
+### English text
+
+The Japanese disc has Japanese text only. The PvP launcher can build English text (Japanese voices stay)
+from your own **North American** copy (BLUS31397), as a decrypted disc folder or `.iso`. After the
+Japanese disc it asks for it; type `s` to skip and keep the Japanese text, or pass `--usa-dir`. It
+checks both discs' text archives (`FILEHEADER.TOFHDB` by SHA-256, `TLFILE.TLDAT` by size), then takes
+the English string of every text key from the North American archive and rebuilds the Japanese text
+tables with it; about 84 % of the text becomes English, the rest has no English counterpart and stays
+Japanese. After the build it writes the game's install data (`dev_hdd0/game/BLJS10188_INSTALL`, about
+2.8 GiB, what the game otherwise copies from the disc on its first start) with the English text into
+the save location; an install that is already English is left alone. The result is checked against
+the SHA-256 of the English patch it reproduces, so every player gets the same files.
+
+The launcher contains no text of the game: the English text is built from your two discs on your
+computer, and it must not be shared. The method is the English text patch by RaeveinFG and Raven;
+the archive format follows [TLTool](https://github.com/DaZombieKiller/TalesOfTools) (MIT).
+
+### English DLC
+
+The downloadable content (costumes and items) has text that neither disc has in English. **DLC English
+translation by Raven**: her translation of its 76 text lines is part of the launcher, with her
+permission. After the North American copy the PvP launcher asks for your own DLC; type `s` to skip,
+or pass `--dlc-dir`. Give it one of these:
+
+- **Your DLC, already decrypted**: the `BLJS10188` folder with `PARAM.SFO` and `USRDIR/<number>/`
+  holding `FILEHEADER.EDAT` and `TLFILE.EDAT` as plain archives. The launcher does not decrypt
+  anything and holds no key: an encrypted file is refused, so decrypt your DLC first with a tool of
+  your choice. Any subset of the 14 packs works.
+- **The DLC English patch's zip**, if you already have it. The launcher does not download it and
+  does not say where to get it.
+
+Each pair is checked by SHA-256 against the original and against the English build, so only the
+known release of the DLC is accepted. The Japanese text tables of each pair are rebuilt with the
+English lines and appended in the same way as for the disc, and the result is checked against the
+English build. The DLC is written to `dev_hdd0/game/BLJS10188` in the save location; other files
+there are kept. The English DLC needs the English text: without a North American copy it is skipped.
+The decrypted DLC files and the English result are game data and must not be shared.
+
+At the end the PvP launcher puts a **Tales of Xillia 2 PvP** shortcut on your desktop (replaced on every
+run) and asks whether to start the game now. The window stays open until you press Enter.
+
+The PvP launcher remembers the disc folder, the PUP, the North American copy and the DLC of the last run in
+`%LOCALAPPDATA%\tox2-pvp\launcher-inputs.json`. A later release shows them and asks
+`Use the same files again?`; answer `n` to pick others. `--game-dir` and `--pup` always win over them.
 
 From a terminal, pass the paths and skip the dialogs:
 
@@ -67,8 +120,10 @@ tox2-launcher.exe --game-dir "<game-dir>" --pup "<path>\PS3UPDAT.PUP"
 
 | Option | Meaning |
 | --- | --- |
-| `--game-dir DIR` | The decrypted disc folder. A folder dialog opens if it is omitted. |
+| `--game-dir DIR` | The decrypted disc folder, or a decrypted `.iso`. A folder dialog opens if it is omitted. |
 | `--pup FILE` | `PS3UPDAT.PUP`. A file dialog opens if it is omitted. |
+| `--usa-dir DIR` | The North American disc (BLUS31397), folder or `.iso`, for the [English text](#english-text). Without it, and with `--no-dialogs`, the text stays Japanese. |
+| `--dlc-dir DIR` | Your decrypted DLC (the `BLJS10188` folder) or the DLC English patch's zip, for the [English DLC](#english-dlc). It needs `--usa-dir`. |
 | `--no-dialogs` | Never open a dialog. A missing `--game-dir` or `--pup` is then a usage error. |
 | `--work-dir DIR` | The work directory. It must follow [the path rule](#the-work-directory). |
 | `--jobs N` | The number of parallel compile jobs. The default depends on the CPU count and the memory. |
@@ -205,7 +260,8 @@ next to it on the release page; compare it with the file you downloaded before y
 
 ## Removing
 
-Delete `<game-dir>/tox2/` for the game, `%LOCALAPPDATA%\tox2-launcher\` for a kept work directory, and
+Delete `<game-dir>/tox2/` for the game (for the PvP build: `<game-dir>/tox2-pvp/`, the desktop shortcut
+and `%LOCALAPPDATA%\tox2-pvp\launcher-inputs.json`), `%LOCALAPPDATA%\tox2-launcher\` for a kept work directory, and
 `%LOCALAPPDATA%\tox2\` for the save data (this deletes your saves). The GameInput runtime is a Windows
 component and stays installed; remove it in the Windows settings if you do not want it.
 

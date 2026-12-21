@@ -4,9 +4,12 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <mutex>
+#include <cstdlib>
 #include <format>
 #include <string>
 #include <utility>
+#include <unordered_map>
 #include <vector>
 
 #include "core/census.h"
@@ -16,6 +19,7 @@
 #include "core/host_functions.h"
 #include "core/log.h"
 #include "core/threads.h"
+#include "core/versus_title.h"
 #include "tox2/ppu_context.h"
 
 namespace {
@@ -215,8 +219,71 @@ void tox2UnknownTarget(Tox2PpuContext* ctx, uint8_t* base, uint32_t target, uint
     // site with the registers as they are.
 }
 
+// TOX2_TRACE_NATIVES=1: logs the script VM's native calls (dispatcher fn_003f4110, call site 0x003f4370), the
+// first few calls of each native index with their first arguments. A diagnostic for finding which native does
+// what in the title menu; off by default.
+static bool traceNativesEnabled() {
+    static const bool enabled = [] {
+        const char* value = std::getenv("TOX2_TRACE_NATIVES");  // NOLINT(concurrency-mt-unsafe): read once
+        return value != nullptr && value[0] == '1';
+    }();
+    return enabled;
+}
+
+static void traceNative(const Tox2PpuContext* ctx) {
+    constexpr std::uint32_t kNativeCount = 1537;
+    constexpr std::uint32_t kCallsLogged = 4;
+    static std::mutex mutex;
+    static std::array<std::uint32_t, kNativeCount> calls{};
+    const auto index = static_cast<std::uint32_t>(ctx->gpr[20]) >> 2;  // the dispatcher keeps index * 4 in r20
+    std::lock_guard lock(mutex);
+    if (index >= kNativeCount || calls[index]++ >= kCallsLogged) return;
+    tox2::logInfo("NATIVE #{} fn_{:08x} call {} r3={:#x} r4={:#x} r5={:#x}", index, ctx->jump_target, calls[index],
+                  static_cast<std::uint32_t>(ctx->gpr[3]), static_cast<std::uint32_t>(ctx->gpr[4]),
+                  static_cast<std::uint32_t>(ctx->gpr[5]));
+}
+
+// TOX2_TRACE_FUNCTIONS=<hex addr>,<hex addr>,...: logs each entry of those functions with r3..r6, the caller and
+// the last function entries, the first 20 times per function. A research diagnostic; off by default.
+const uint32_t* tox2_function_trace_bits = []() -> const uint32_t* {
+    const char* value = std::getenv("TOX2_TRACE_FUNCTIONS");  // NOLINT(concurrency-mt-unsafe): read once at load
+    if (value == nullptr || value[0] == '\0') return nullptr;
+    static std::vector<uint32_t> bits(0x01000000u / 4u / 32u);
+    for (const char* p = value; *p != '\0';) {
+        char* end = nullptr;
+        const unsigned long addr = std::strtoul(p, &end, 16);
+        if (end == p) break;
+        if (addr < 0x01000000u) bits[addr >> 7] |= 1u << ((addr >> 2) & 31u);
+        p = *end == ',' ? end + 1 : end;
+    }
+    return bits.data();
+}();
+
+void tox2FunctionTraceHook(Tox2PpuContext* ctx, uint8_t* base, uint32_t addr) {
+    if (addr == tox2::kBattleSwitch) tox2::logBattleSettings(ctx, base);
+    static std::mutex mutex;
+    static std::unordered_map<uint32_t, int> seen;
+    {
+        const std::lock_guard lock(mutex);
+        if (seen[addr]++ >= 20) return;
+    }
+    std::string recent;
+    for (std::uint32_t i = 2; i <= 9; ++i) {
+        recent += std::format(" {:08x}", ctx->trace[(ctx->trace_pos - i) & (kTox2TraceSize - 1)]);
+    }
+    tox2::logInfo("TRACEFN fn_{:08x} lr {:#x} r3={:#x} r4={:#x} r5={:#x} r6={:#x} recent{}", addr,
+                  static_cast<std::uint32_t>(ctx->lr), static_cast<std::uint32_t>(ctx->gpr[3]),
+                  static_cast<std::uint32_t>(ctx->gpr[4]), static_cast<std::uint32_t>(ctx->gpr[5]),
+                  static_cast<std::uint32_t>(ctx->gpr[6]), recent);
+}
+
 // The musttail keeps dynamic transfers from adding a host frame per hop.
 void tox2Dispatch(Tox2PpuContext* __restrict ctx, uint8_t* __restrict base) {
+    if (ctx->jump_site == 0x003f4370u) {
+        // The title script's native calls: the Versus title changes, and the opt-in trace.
+        if (traceNativesEnabled()) traceNative(ctx);
+        if (tox2::handleScriptNative(ctx, base, static_cast<std::uint32_t>(ctx->gpr[20]) >> 2)) return;
+    }
     Tox2PpuFunc* f = tox2Lookup(ctx->jump_target);
     if (f != nullptr) {
         [[clang::musttail]] return f(ctx, base);

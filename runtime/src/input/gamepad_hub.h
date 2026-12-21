@@ -3,13 +3,15 @@
 // with a fake backend and an injected clock.
 //
 // Every used pad drives port 0 together with the keyboard and the script; ports 1..6 stay empty (the
-// game is single-player).
+// game is single-player). With multi_pad, the first two used pads drive ports 0 and 1 separately
+// instead, each into its own state; ports 2..6 stay empty.
 //
 // Threading: step() and the backend belong to one thread (the backend allows one calling thread), and
 // that thread is the only writer of the Gamepad source of the state. Guest threads only read atomics.
 
 #pragma once
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -35,15 +37,21 @@ struct GamepadHubOptions {
     // released and rumble stopped while it returns false.
     std::function<bool()> is_foreground = nullptr;
     SteamContext steam = {};
+    // Route the first two used pads to ports 0 and 1 (the second into the hub's second state)
+    // instead of merging every used pad into port 0.
+    bool multi_pad = false;
+    // Called on the gamepad thread when a pad's touchpad click goes down; null ignores the touchpad.
+    std::function<void()> on_touchpad = nullptr;
 };
 
 class GamepadHub {
 public:
     GamepadHub(std::shared_ptr<GamepadBackend> backend, std::shared_ptr<KeyboardPadState> state,
-               GamepadHubOptions options);
+               GamepadHubOptions options, std::shared_ptr<KeyboardPadState> second_state = nullptr);
 
     // One pass: refreshes the device selection when the backend's generation changed, applies the
-    // focus gate, publishes the merged reading of the used pads and forwards the vibration.
+    // focus gate, publishes the merged reading of the used pads (or, with multi_pad, each slot's
+    // reading to its own state) and forwards the vibration.
     void step(KeyboardPadState::Clock::time_point now);
 
     std::size_t usedCount() const { return used_.size(); }
@@ -57,23 +65,31 @@ private:
     };
 
     void refreshDevices();
+    void updateSlots();
     void updateFocus(bool foreground);
     void publishReadings(KeyboardPadState::Clock::time_point now);
+    void publishTo(std::size_t slot, const MappedPad& mapped, KeyboardPadState::Clock::time_point now);
     void forwardRumble(bool stop);
     void sendRumble(Used& device, const GamepadRumble& rumble);
+    bool multiPad() const { return options_.multi_pad && second_state_ != nullptr; }
 
     std::shared_ptr<GamepadBackend> backend_;
     std::shared_ptr<KeyboardPadState> state_;
+    std::shared_ptr<KeyboardPadState> second_state_;
     GamepadHubOptions options_;
 
     std::optional<std::uint64_t> generation_;
     std::map<std::uint64_t, GamepadUse> uses_;  // last logged use per device
     std::vector<Used> used_;
     std::vector<MappedPad> mapped_;  // scratch for publishReadings
+    // multi_pad only: the device assigned to each port. A device keeps its slot while it stays
+    // used; it is never moved to another slot.
+    std::array<std::optional<std::uint64_t>, 2> slots_;
     // nullopt until the first step has recorded the focus state.
     std::optional<bool> foreground_;
-    PadButtons published_buttons_ = 0;
-    PadAnalog published_analog_;
+    std::array<PadButtons, 2> published_buttons_{};
+    std::array<PadAnalog, 2> published_analog_{};
+    bool touchpad_down_ = false;  // any used pad's touchpad click, for the press edge
 };
 
 // Kept apart from GamepadHubOptions: the Steam context only exists once the backend has been created
@@ -85,6 +101,10 @@ struct GamepadThreadOptions {
     std::function<SteamContext()> detect_steam = nullptr;
     // Also logs the content of SteamVirtualGamepadInfo and drives a GamepadProbe from the same thread.
     bool probe = false;
+    // The port 1 state for multi_pad; null leaves port 1 without a gamepad.
+    std::shared_ptr<KeyboardPadState> second_state = nullptr;
+    bool multi_pad = false;
+    std::function<void()> on_touchpad = nullptr;  // as GamepadHubOptions
 };
 
 // Starts a detached host thread that creates the backend (GameInput takes about a second, which must

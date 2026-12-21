@@ -431,8 +431,7 @@ void writeFile(const stdfs::path& path, std::string_view text) {
 
 void testWriteFileAtomic() {
     // One directory per process, so parallel test runs do not share files.
-    const stdfs::path dir =
-            stdfs::temp_directory_path() / ("tox2_game_options_test_" + std::to_string(processId()));
+    const stdfs::path dir = stdfs::temp_directory_path() / ("tox2_game_options_test_" + std::to_string(processId()));
     std::error_code ec;
     stdfs::remove_all(dir, ec);
     stdfs::create_directories(dir);
@@ -654,7 +653,9 @@ void testValues() {
                                                         "--dump-frames-every",
                                                         "4",
                                                         "--dialog-answer",
-                                                        "no"});
+                                                        "no",
+                                                        "--mode",
+                                                        "vanilla"});
     CHECK(all.has_value());
     if (all) {
         CHECK(all->elf == stdfs::path("e.elf") && all->libsre == stdfs::path("l.elf") && all->hdd_dir == "h");
@@ -665,6 +666,7 @@ void testValues() {
         CHECK(!all->lwmutex_fast_path && all->ppu_threads == tox2::PpuThreadsMode::Legacy);
         CHECK(all->resolution_scale == 3 && all->aa_mode == tox2::AaMode::Supersample && all->dump_frames_every == 4);
         CHECK(all->dialog_answer == "no");
+        CHECK(all->mode == "vanilla");
     }
     // --save-dialog and --ui-font; the absent option stays unset so that main can pick the default.
     for (const auto& [text, mode] : {std::pair<const char*, tox2::SaveDialogMode>{"auto", tox2::SaveDialogMode::Auto},
@@ -750,6 +752,7 @@ void testErrorMessages() {
     }
     CHECK(rejectedLine({"--game-dir", "g", "--log-level", "loud"},
                        "error: --log-level needs trace, debug, info, warn or error\n"));
+    CHECK(rejectedLine({"--game-dir", "g", "--mode", "pvp"}, "error: --mode needs vanilla or versus\n"));
     CHECK(rejectedLine({"--game-dir", "g", "--dialog-answer", "maybe"},
                        "error: --dialog-answer needs yes, no or ok\n"));
     CHECK(rejectedLine({"--game-dir", "g", "--save-dialog", "popup"},
@@ -800,8 +803,7 @@ void testCheckOrder() {
 
 void testPadScriptAndAudioDump() {
     std::error_code ec;
-    const stdfs::path dir =
-            stdfs::temp_directory_path() / ("tox2_game_options_args_" + std::to_string(processId()));
+    const stdfs::path dir = stdfs::temp_directory_path() / ("tox2_game_options_args_" + std::to_string(processId()));
     stdfs::remove_all(dir, ec);
     stdfs::create_directories(dir);
     const stdfs::path good = dir / "ok.pad";
@@ -1385,8 +1387,7 @@ struct StoreDir {
     stdfs::path file;
 
     explicit StoreDir(const std::string& name)
-        : dir(stdfs::temp_directory_path() / (name + std::to_string(processId()))),
-          file(dir / "config.json") {
+        : dir(stdfs::temp_directory_path() / (name + std::to_string(processId()))), file(dir / "config.json") {
         std::error_code ec;
         stdfs::remove_all(dir, ec);
         stdfs::create_directories(dir);

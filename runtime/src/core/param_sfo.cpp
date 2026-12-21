@@ -3,10 +3,11 @@
 #include <algorithm>
 #include <cstring>
 #include <format>
-#include <fstream>
 #include <iterator>
 #include <string_view>
 #include <utility>
+
+#include "core/host_file.h"
 
 namespace tox2 {
 namespace {
@@ -97,12 +98,12 @@ std::expected<ParamSfo, std::string> parseParamSfo(std::span<const std::uint8_t>
 }
 
 std::expected<ParamSfo, std::string> readParamSfoFile(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
+    // Through host::readFile, so a PARAM.SFO inside a mounted disc image reads too.
+    const auto bytes = host::readFile(path);
+    if (!bytes) {
         return std::unexpected("cannot read " + path.string());
     }
-    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    return parseParamSfo(bytes);
+    return parseParamSfo(*bytes);
 }
 
 std::vector<std::uint8_t> serializeParamSfo(const ParamSfo& sfo) {

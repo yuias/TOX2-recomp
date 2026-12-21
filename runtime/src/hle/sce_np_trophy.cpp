@@ -34,6 +34,7 @@
 #include <vector>
 
 #include "core/fatal.h"
+#include "core/host_file.h"
 #include "core/log.h"
 #include "tox2/ppu_context.h"
 #include "hle/hle.h"
@@ -177,8 +178,21 @@ struct TrpEntry {
     std::uint64_t size = 0;
 };
 
+// The trophy pack read whole (a few MB) through host::readFile, so a pack inside a mounted disc image reads too.
+// The stream is failed when the file cannot be read.
+std::istringstream openTrp(const std::filesystem::path& path) {
+    std::istringstream in;
+    const auto data = path.empty() ? std::nullopt : std::optional(host::readFile(path));
+    if (!data || !*data) {
+        in.setstate(std::ios::failbit);
+        return in;
+    }
+    in.str(std::string((*data)->begin(), (*data)->end()));
+    return in;
+}
+
 // RPCS3 TRPLoader::LoadHeader, minus the checksum of version 2+ packs.
-bool readTrpHeader(std::ifstream& in, TrpHeader& header) {
+bool readTrpHeader(std::istream& in, TrpHeader& header) {
     std::uint8_t raw[kTrpHeaderSize];
     in.seekg(0);
     if (!in.read(reinterpret_cast<char*>(raw), sizeof(raw)) || be32(raw) != kTrpMagic) return false;
@@ -189,7 +203,7 @@ bool readTrpHeader(std::ifstream& in, TrpHeader& header) {
     return header.version < 2 || header.file_size >= kTrpHeaderSize;
 }
 
-bool readTrpEntries(std::ifstream& in, const TrpHeader& header, std::vector<TrpEntry>& entries) {
+bool readTrpEntries(std::istream& in, const TrpHeader& header, std::vector<TrpEntry>& entries) {
     if (header.files_count > kTrpMaxEntries) return false;
     in.clear();
     in.seekg(static_cast<std::streamoff>(kTrpHeaderSize));
@@ -456,7 +470,7 @@ void trophyGetRequiredDiskSpace(Tox2PpuContext* ctx, std::uint8_t* base) {
     std::error_code ec;
     if (user_dir.empty() || !std::filesystem::is_directory(user_dir, ec)) {
         const std::filesystem::path trp_path = trpHostPath(ctxt->name);
-        std::ifstream in(trp_path, std::ios::binary);
+        std::istringstream in = openTrp(trp_path);
         if (trp_path.empty() || !in) {
             logError("tox2: trophy: cannot open the trophy pack of \"{}\"", ctxt->name);
             ctx->gpr[3] = kErrorConfDoesNotExist;
@@ -477,7 +491,7 @@ void trophyGetRequiredDiskSpace(Tox2PpuContext* ctx, std::uint8_t* base) {
 // The "install" and state load of sceNpTrophyRegisterContext; returns an error code or 0.
 std::uint32_t installTrophies(TrophyContext& ctxt) {
     const std::filesystem::path trp_path = trpHostPath(ctxt.name);
-    std::ifstream in(trp_path, std::ios::binary);
+    std::istringstream in = openTrp(trp_path);
     TrpHeader header;
     std::vector<TrpEntry> entries;
     if (trp_path.empty() || !in || !readTrpHeader(in, header) || !readTrpEntries(in, header, entries)) {
@@ -560,7 +574,7 @@ void trophyRegisterContext(Tox2PpuContext* ctx, std::uint8_t* base) {
 
     const std::filesystem::path trp_path = trpHostPath(ctxt->name);
     std::error_code ec;
-    if (trp_path.empty() || !std::filesystem::exists(trp_path, ec)) {
+    if (trp_path.empty() || host::pathKind(trp_path) == host::PathKind::Missing) {
         logError("tox2: trophy: failed to open the trophy pack of \"{}\"", ctxt->name);
         ctx->gpr[3] = kErrorConfDoesNotExist;
         return;

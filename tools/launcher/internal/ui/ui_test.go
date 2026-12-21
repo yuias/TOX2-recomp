@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,12 +17,16 @@ type fakePickers struct {
 	folderErr, fileErr     error
 	folderCalls, fileCalls int
 	fileFilter             [][2]string
+	// answers is typed at the folder-or-iso question; empty picks the folder.
+	answers string
 }
 
 func (f *fakePickers) install(t *testing.T) {
 	t.Helper()
-	oldFolder, oldFile := pickFolder, pickFile
-	t.Cleanup(func() { pickFolder, pickFile = oldFolder, oldFile })
+	oldFolder, oldFile, oldIn, oldOut := pickFolder, pickFile, stdin, stdout
+	t.Cleanup(func() { pickFolder, pickFile, stdin, stdout = oldFolder, oldFile, oldIn, oldOut })
+	stdin = bufio.NewReader(strings.NewReader(f.answers + "\n"))
+	stdout = io.Discard
 	pickFolder = func(string) (string, error) {
 		f.folderCalls++
 		return f.folder, f.folderErr
@@ -76,6 +81,22 @@ func TestResolvePathsPrecedence(t *testing.T) {
 			t.Fatal(err)
 		}
 		if len(f.fileFilter) == 0 || f.fileFilter[0][1] != "PS3UPDAT.PUP" {
+			t.Errorf("filter = %v", f.fileFilter)
+		}
+	})
+
+	t.Run("answering i opens the file dialog for an .iso", func(t *testing.T) {
+		image := filepath.Join(dir, "game.iso")
+		f := &fakePickers{file: image, answers: "i"}
+		f.install(t)
+		game, _, err := ResolvePaths("", argPup, true, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if game != image || f.folderCalls != 0 || f.fileCalls != 1 {
+			t.Errorf("game %q, folder calls %d, file calls %d", game, f.folderCalls, f.fileCalls)
+		}
+		if len(f.fileFilter) == 0 || f.fileFilter[0][1] != "*.iso" {
 			t.Errorf("filter = %v", f.fileFilter)
 		}
 	})

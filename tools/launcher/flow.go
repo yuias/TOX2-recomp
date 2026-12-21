@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"tox2-recomp/tools/launcher/internal/build"
+	"tox2-recomp/tools/launcher/internal/english"
 	"tox2-recomp/tools/launcher/internal/fetch"
 	"tox2-recomp/tools/launcher/internal/output"
 	"tox2-recomp/tools/launcher/internal/pins"
@@ -32,7 +33,7 @@ type steps struct {
 	resolvePaths func(gameDir, pup string, interactive, noDialogs bool) (string, string, error)
 	interactive  func() bool
 	hddDir       func() (string, error)
-	check        func(gameDir, pup, hddDir string, t pins.Target, p ui.Progress) []validate.Problem
+	check        func(disc validate.Disc, pup, hddDir string, t pins.Target, p ui.Progress) []validate.Problem
 	resolveWork  func(override string) (workdir.Dir, error)
 	checkSpace   func(d workdir.Dir, gameDir string) error
 	confirm      func(question string) (bool, error)
@@ -53,7 +54,11 @@ type steps struct {
 
 	defaultJobs func() (int, error)
 	runBuild    func(ctx context.Context, cmds []build.Command, env []string, s *workdir.State, log io.Writer, p ui.Progress) error
-	place       func(src, gameDir, hddDir string, crtDLLs []string, p ui.Progress) ([]string, error)
+	place       func(src, gameDir, image, hddDir string, crtDLLs []string, p ui.Progress) ([]string, error)
+
+	// After the build, Windows only; nil skips them (tests, other systems).
+	shortcut  func(exe string) (string, error) // makes the desktop shortcut and returns its path
+	startGame func(exe string) error           // starts the game without waiting for it
 }
 
 func newSteps() *steps {
@@ -112,6 +117,7 @@ type flow struct {
 	logPath  string       // empty until the log file is open
 	warnings []string
 	reboot   bool
+	shortcut string // the desktop shortcut, empty until it is made
 }
 
 // errConsentDeclined ends the run before any download.
@@ -223,16 +229,58 @@ func (f *flow) execute(ctx context.Context) error {
 	}
 
 	// The player's inputs, checked before anything is downloaded.
-	gameDir, pup, err := s.resolvePaths(f.o.gameDir, f.o.pup, s.interactive(), f.o.noDialogs)
-	if err != nil {
-		return err
-	}
 	hddDir, err := s.hddDir()
 	if err != nil {
 		return err
 	}
-	if problems := s.check(gameDir, pup, hddDir, f.target, p); len(problems) > 0 {
+	last, err := f.offerLastInputs(ctx, hddDir)
+	if err != nil {
+		return err
+	}
+	gameDir, pup, err := s.resolvePaths(last.GameDir, last.Pup, s.interactive(), f.o.noDialogs)
+	if err != nil {
+		return err
+	}
+	disc, closeDisc, err := f.openDisc(gameDir)
+	if err != nil {
+		return err
+	}
+	defer closeDisc()
+	// The game is placed in <gameDir>/tox2-pvp: in the disc folder, or next to the disc image.
+	gameDir = disc.Root
+	if problems := s.check(disc, pup, hddDir, f.target, p); len(problems) > 0 {
 		return &inputsRefusedError{problems}
+	}
+	usa, err := f.resolveUSA(last.USA)
+	if err != nil {
+		return err
+	}
+	var eng *englishText
+	var dlc *english.DLC
+	dlcIn := ""
+	if usa != "" {
+		e, closeEnglish, err := f.prepareEnglish(disc, usa)
+		if err != nil {
+			return err
+		}
+		defer closeEnglish()
+		eng = e
+		if dlcIn, err = f.resolveDLC(last.DLC); err != nil {
+			return err
+		}
+		if dlcIn != "" {
+			if dlc, err = f.prepareDLC(dlcIn); err != nil {
+				return err
+			}
+		}
+	} else {
+		f.say("English text: no North American copy given, the game text stays Japanese.")
+		if f.o.dlcDir != "" {
+			f.warn("The English DLC needs the English text (--usa-dir); the DLC is not installed.")
+		}
+	}
+	if err := saveLastInputs(hddDir, lastInputs{GameDir: disc.Path, Pup: pup, USA: usa, DLC: dlcIn}); err != nil {
+		f.warn("The chosen files could not be remembered for the next update (%v).", err)
 	}
 
 	// The work directory.
@@ -305,7 +353,7 @@ func (f *flow) execute(ctx context.Context) error {
 
 	// The inputs are copied while the player is still here: a file that changed
 	// after validation is found now, not after the downloads.
-	if err := f.copyInputs(d, gameDir, pup, state); err != nil {
+	if err := f.copyInputs(d, disc, pup, state); err != nil {
 		return err
 	}
 
@@ -358,12 +406,32 @@ func (f *flow) execute(ctx context.Context) error {
 	}
 
 	// The output.
-	placeWarnings, err := s.place(d.Src(), gameDir, hddDir, msvc.CRTDLLs, p)
+	image := ""
+	if disc.Image {
+		image = filepath.Base(disc.Path)
+	}
+	placeWarnings, err := s.place(d.Src(), gameDir, image, hddDir, msvc.CRTDLLs, p)
 	if err != nil {
 		return err
 	}
 	for _, w := range placeWarnings {
 		f.warn("%s", w)
+	}
+	if eng != nil {
+		if err := f.installEnglish(ctx, hddDir, eng); err != nil {
+			return err
+		}
+	}
+	if dlc != nil {
+		if err := f.installDLC(hddDir, dlc); err != nil {
+			return err
+		}
+	}
+	// The PvP build keeps its own saves, started as a copy of the normal build's.
+	if msg, err := output.CopySaves(hddDir); err != nil {
+		f.warn("%v. The PvP build starts without saves; copy them into %s by hand.", err, hddDir)
+	} else if msg != "" {
+		f.say("%s", msg)
 	}
 
 	// Cleanup and summary. The log and the lock are released first,
@@ -375,8 +443,69 @@ func (f *flow) execute(ctx context.Context) error {
 	} else if err := d.Remove(); err != nil {
 		f.warn("The work directory %s could not be deleted (%v). It can be deleted by hand.", d.Root, err)
 	}
+	exe := filepath.Join(gameDir, "tox2-pvp", "bin", "tox2_game.exe")
+	if s.shortcut != nil {
+		if lnk, err := s.shortcut(exe); err != nil {
+			f.warn("The desktop shortcut could not be made (%v). Start the game from %s.", err, exe)
+		} else {
+			f.shortcut = lnk
+		}
+	}
 	f.summary(gameDir, hddDir)
+	f.offerStart(ctx, exe)
 	return nil
+}
+
+// offerLastInputs returns the inputs to use: the ones given as arguments, else the ones of the last
+// run when the player keeps them, else empty (the dialogs open). Without a console to ask on, the
+// remembered ones are used as they are.
+func (f *flow) offerLastInputs(ctx context.Context, hddDir string) (lastInputs, error) {
+	if f.o.gameDir != "" || f.o.pup != "" {
+		return lastInputs{GameDir: f.o.gameDir, Pup: f.o.pup}, nil
+	}
+	last, ok := loadLastInputs(hddDir)
+	if !ok {
+		return lastInputs{}, nil
+	}
+	last.USA = existing(last.USA)
+	last.DLC = existing(last.DLC)
+	if last.USA == "" {
+		last.DLC = ""
+	}
+	f.say("Files from the last run:")
+	f.say("  disc:          %s", last.GameDir)
+	f.say("  PS3UPDAT.PUP:  %s", last.Pup)
+	if last.USA != "" {
+		f.say("  English from: %s", last.USA)
+	}
+	if last.DLC != "" {
+		f.say("  DLC from:     %s", last.DLC)
+	}
+	if !f.s.interactive() {
+		return last, nil
+	}
+	same, err := f.ask(ctx, "Use the same files again?")
+	if err != nil || !same {
+		return lastInputs{}, err
+	}
+	return last, nil
+}
+
+// offerStart asks whether to start the game now. It only asks on a console; a failed start is shown
+// and does not change the outcome of the run.
+func (f *flow) offerStart(ctx context.Context, exe string) {
+	if f.s.startGame == nil || !f.s.interactive() {
+		return
+	}
+	start, err := f.ask(ctx, "Start the game now?")
+	if err != nil || !start {
+		return
+	}
+	if err := f.s.startGame(exe); err != nil {
+		f.say("The game could not be started (%v). Start it from %s.", err, exe)
+		return
+	}
+	f.say("The game is starting. This window can be closed.")
 }
 
 // consent prints what the run will download and use, and asks once for the
@@ -451,7 +580,7 @@ func (f *flow) ask(ctx context.Context, question string) (bool, error) {
 
 // copyInputs copies EBOOT.BIN and the PUP into the work directory unless an
 // earlier run of this state has done it and both copies are still there.
-func (f *flow) copyInputs(d workdir.Dir, gameDir, pup string, state *workdir.State) error {
+func (f *flow) copyInputs(d workdir.Dir, disc validate.Disc, pup string, state *workdir.State) error {
 	const step = "copy-inputs"
 	copies := []string{filepath.Join(d.Inputs(), "EBOOT.BIN"), filepath.Join(d.Inputs(), "PS3UPDAT.PUP")}
 	if state.Done(step) {
@@ -465,7 +594,7 @@ func (f *flow) copyInputs(d workdir.Dir, gameDir, pup string, state *workdir.Sta
 			return nil
 		}
 	}
-	eboot := filepath.Join(gameDir, "PS3_GAME", "USRDIR", "EBOOT.BIN")
+	eboot := func() (io.ReadCloser, int64, error) { return disc.Open("PS3_GAME/USRDIR/EBOOT.BIN") }
 	if err := d.CopyInputs(eboot, pup, f.target, f.p); err != nil {
 		return err
 	}
@@ -506,7 +635,10 @@ func (f *flow) gameInput(msi string) {
 
 func (f *flow) summary(gameDir, hddDir string) {
 	f.say("")
-	f.say("Done. Start the game with %s", filepath.Join(gameDir, "tox2", "bin", "tox2_game.exe"))
+	f.say("Done. Start the game with %s", filepath.Join(gameDir, "tox2-pvp", "bin", "tox2_game.exe"))
+	if f.shortcut != "" {
+		f.say("Desktop shortcut: %s", f.shortcut)
+	}
 	f.say("Save data: %s", hddDir)
 	if f.reboot {
 		f.say("Restarting Windows is recommended to finish the GameInput runtime install.")

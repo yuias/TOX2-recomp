@@ -643,4 +643,379 @@ ThreadVerdict judgeThreads(const std::vector<ThreadHealth>& threads, std::int64_
 // of live threads, and ends the process through stopProcess.
 [[noreturn]] void runSupervisor(std::uint32_t seconds);
 
+// --hostile-jude: read by the actor watch on the frame update's entry (threads.cpp), so it is a
+// plain atomic set once before boot, like the lwmutex watch flag in reservation.h.
+namespace detail {
+inline std::atomic<bool> g_hostile_jude{false};
+}  // namespace detail
+
+void setHostileJudeEnabled(bool enabled);  // before boot
+inline bool hostileJudeEnabled() { return detail::g_hostile_jude.load(std::memory_order_relaxed); }
+
+// PvP mode, driven by F3/F4 and the overlay's PvP section; the actor watch applies it each frame.
+// Battle actors sit in one table: slot 0 is player 1's character (controller index 0), slots 1-3
+// the other party members, then the spawned enemies.
+inline constexpr std::uint32_t kPvpPartySlots = 4;
+namespace detail {
+inline std::atomic<std::uint32_t> g_pvp_hostile_mask{0};  // bit k: party slot k fights on the enemy side
+inline std::atomic<bool> g_pvp_freeze{false};
+inline std::atomic<bool> g_pvp_reload_sites{false};
+inline std::atomic<bool> g_pvp_sideline{false};
+inline std::atomic<bool> g_pvp_hide_enemies{false};
+inline std::atomic<bool> g_pvp_place_p2{false};
+inline std::atomic<bool> g_pvp_place_both{false};
+inline std::atomic<bool> g_pvp_revive_downed{false};
+inline std::atomic<bool> g_pvp_tp_hold{false};
+inline std::atomic<bool> g_pvp_local_vs_duel{false};
+inline std::atomic<bool> g_pvp_flee_finished{false};
+inline std::atomic<bool> g_pvp_forfeit{false};
+inline std::atomic<bool> g_versus_menu_request{false};
+inline std::atomic<bool> g_training_menu_request{false};
+inline std::array<std::atomic<std::uint32_t>, 2> g_forfeit_hold{};
+inline std::array<std::atomic<bool>, 2>
+        g_out_of_ac{};  // per port: that player's fighter has 0 AC  // per mille of the 2 s hold
+inline std::atomic<bool> g_pvp_training_artes_request{false};
+inline std::atomic<bool> g_pvp_training_reset_request{false};
+inline std::array<std::atomic<bool>, 4> g_control_mode_advance{};
+inline std::array<std::atomic<int>, 2> g_start_control_mode{-1, -1};
+inline std::atomic<bool> g_pvp_local_vs_battle{false};
+inline std::atomic<bool> g_pvp_training{false};
+inline std::atomic<bool> g_pvp_training_cpu{false};
+inline std::atomic<bool> g_training_air_tech{false};
+inline std::atomic<std::uint32_t> g_training_stance{0};
+inline std::atomic<std::uint32_t> g_training_guard{0};
+inline std::atomic<std::int64_t> g_training_dummy_hit_ms{0};  // steady clock ms of the opponent's last HP loss
+inline std::atomic<bool> g_training_dummy_airborne{false};
+// Away from player 1 for the dummy: +1 / -1 along world x.
+inline std::atomic<int> g_training_dummy_away{1};
+inline std::atomic<std::uint32_t> g_training_dodge{0};
+// When the dummy last showed the block state (steady clock ms, 0 never).
+inline std::atomic<std::int64_t> g_training_dummy_block_ms{0};
+// The dummy's action word (actor +0x14) and the dodge count row (1 to 3 backsteps per trigger).
+inline std::atomic<std::uint32_t> g_training_dummy_action{0};
+inline std::atomic<std::uint32_t> g_training_dodge_count{1};
+inline std::atomic<std::uint32_t> g_pvp_training_behaviour{0};
+inline std::atomic<std::uint32_t> g_pvp_training_recover{0};
+inline std::atomic<std::uint32_t> g_pvp_hp_limit{0};
+inline std::array<std::atomic<std::uint32_t>, 2> g_training_hp_limit{};  // Training: per player, 0 is full
+inline std::atomic<bool> g_pvp_hp_refill{false};
+inline std::atomic<std::uint32_t> g_pvp_damage_percent{100};
+inline std::atomic<bool> g_pvp_infinite_tp{false};
+inline std::atomic<std::uint32_t> g_training_max_ac{6};    // Training's max AC; 0 is Infinite
+inline std::atomic<bool> g_training_instant_ac{false};     // Training: the game's own AC refill
+inline std::atomic<std::uint32_t> g_training_max_tp{150};  // Training's max TP tier (casters get 20 % more)
+inline std::atomic<bool> g_pvp_even_stats{false};
+inline std::atomic<bool> g_pvp_ac_limit{true};  // on by default; it only acts during 1v1
+inline std::atomic<bool> g_pvp_rounds{false};
+inline std::atomic<bool> g_pvp_round_reset{false};
+inline std::atomic<std::uint32_t> g_pvp_rounds_to_win{2};
+inline std::atomic<bool> g_pvp_back_off{false};
+inline std::atomic<std::int32_t> g_pvp_forced_port{-1};  // pad port the mod presses for, -1 none
+inline std::atomic<std::uint16_t> g_pvp_forced_buttons{0};
+inline std::atomic<std::uint8_t> g_pvp_forced_left_x{0x80};
+inline std::atomic<std::uint8_t> g_pvp_forced_left_y{0x80};
+inline std::atomic<std::uint32_t> g_pvp_score[2] = {0, 0};
+inline std::atomic<std::uint32_t> g_pvp_player1_slot{0};
+inline std::atomic<std::uint32_t> g_pvp_player2_slot{1};
+inline std::atomic<bool> g_pvp_new_battle{false};
+inline std::atomic<bool> g_pvp_balanced_rules{true};
+}  // namespace detail
+// Local VS: the Versus ailment rules (halved ailments, the Stun limits, no Confusion) are on while both players picked
+// Balanced; a Chaos pick on either side turns them off for the duel.
+inline bool pvpBalancedRules() { return detail::g_pvp_balanced_rules.load(); }
+inline void setPvpBalancedRules(bool balanced) { detail::g_pvp_balanced_rules.store(balanced); }
+// Versus starts a battle: the PvP state starts over at the next battle actor even when the new battle's actors sit at
+// the previous battle's addresses (seen after a flee: the stale state froze the battle's opening).
+inline void requestPvpNewBattle() { detail::g_pvp_new_battle.store(true); }
+inline bool takePvpNewBattle() { return detail::g_pvp_new_battle.exchange(false); }
+inline bool pvpHostile(std::uint32_t slot) { return (detail::g_pvp_hostile_mask.load() >> slot) & 1u; }
+inline void setPvpHostile(std::uint32_t slot, bool hostile) {
+    if (hostile) {
+        detail::g_pvp_hostile_mask.fetch_or(1u << slot);
+    } else {
+        detail::g_pvp_hostile_mask.fetch_and(~(1u << slot));
+    }
+}
+inline bool pvpFreeze() { return detail::g_pvp_freeze.load(); }
+// Unfreezing lets the battle end, and the game crashes at the results while a party member is on the enemy side
+// (pvp80, pvp81), so unfreezing also puts every member back on the party side.
+inline void setPvpFreeze(bool freeze) {
+    if (!freeze) {
+        detail::g_pvp_hostile_mask.store(0);
+        detail::g_pvp_sideline.store(false);
+    }
+    detail::g_pvp_freeze.store(freeze);
+}
+// F3: slot 1 (the second party member). F4: enemy freeze. Each returns the new state.
+// F3: toggles the member controller 2 plays (party member 2 unless the menu picked another).
+inline bool togglePvpJude() {
+    const std::uint32_t slot = detail::g_pvp_player2_slot.load();
+    setPvpHostile(slot, !pvpHostile(slot));
+    return pvpHostile(slot);
+}
+inline bool togglePvpFreeze() {
+    setPvpFreeze(!pvpFreeze());
+    return pvpFreeze();
+}
+// 1v1 with a bigger party: party members that are neither player 1 nor hostile move to the enemy
+// side and freeze, so the hostile member's only opponent is player 1.
+inline bool pvpSideline() { return detail::g_pvp_sideline.load(); }
+inline void setPvpSideline(bool sideline) { detail::g_pvp_sideline.store(sideline); }
+// Party slot (0-3) that controller 2 drives. Changing it moves the hostility along, so player 2 can
+// take over another member, for example after his first one is knocked out.
+inline std::uint32_t pvpPlayer2Slot() { return detail::g_pvp_player2_slot.load(); }
+inline std::uint32_t pvpPlayer1Slot() { return detail::g_pvp_player1_slot.load(); }
+inline void setPvpPlayer2Slot(std::uint32_t slot) {
+    if (slot >= kPvpPartySlots || slot == pvpPlayer1Slot()) return;
+    const std::uint32_t old = pvpPlayer2Slot();
+    if (old == slot) return;
+    if (pvpHostile(old)) {
+        setPvpHostile(old, false);
+        setPvpHostile(slot, true);
+    }
+    detail::g_pvp_player2_slot.store(slot);
+}
+// Party slot (0-3) that controller 1 drives; never the slot controller 2 plays, and never hostile.
+inline void setPvpPlayer1Slot(std::uint32_t slot) {
+    if (slot >= kPvpPartySlots || slot == pvpPlayer2Slot()) return;
+    if (pvpHostile(slot)) setPvpHostile(slot, false);
+    detail::g_pvp_player1_slot.store(slot);
+}
+// HP cap for the party members in battle, 0 for none: any HP above it is set back to it.
+inline std::uint32_t pvpHpLimit() { return detail::g_pvp_hp_limit.load(); }
+// Setting a limit also refills: on the next battle frame every fighter still standing gets HP = limit.
+inline void setPvpHpLimit(std::uint32_t limit) {
+    detail::g_pvp_hp_limit.store(limit);
+    if (limit != 0) detail::g_pvp_hp_refill.store(true);
+}
+inline void requestPvpHpRefill() { detail::g_pvp_hp_refill.store(true); }
+// Training: each player's own HP cap (0: full HP), in place of the shared one; setting it refills that player too.
+inline std::uint32_t trainingHpLimit(int player) { return detail::g_training_hp_limit[player & 1].load(); }
+inline void setTrainingHpLimit(int player, std::uint32_t limit) {
+    detail::g_training_hp_limit[player & 1].store(limit);
+    if (limit != 0) detail::g_pvp_hp_refill.store(true);
+}
+// Moves the enemies under the arena and freezes them there, out of sight.
+inline bool pvpHideEnemies() { return detail::g_pvp_hide_enemies.load(); }
+inline void setPvpHideEnemies(bool hide) { detail::g_pvp_hide_enemies.store(hide); }
+// Local VS only: on the next battle frame, Player 2 is put where the first enemy started, across from the party.
+// F3's match does not ask for this.
+inline void requestPvpPlaceP2() { detail::g_pvp_place_p2.store(true); }
+inline bool takePvpPlaceP2() { return detail::g_pvp_place_p2.exchange(false); }
+// Local VS rematch: both players go back to where they started the battle, facing each other.
+// A Local VS duel is on (its battle, until it ends). Local VS-only rules check this; F3's match does not set it.
+inline void setPvpLocalVsDuel(bool on) { detail::g_pvp_local_vs_duel.store(on); }
+inline bool pvpLocalVsDuel() { return detail::g_pvp_local_vs_duel.load(); }
+// Local VS: the battle's flee filled its bar, so the Versus battle is over (set by the duel loop, taken by the
+// overlay).
+inline void setPvpFleeFinished() { detail::g_pvp_flee_finished.store(true); }
+inline bool takePvpFleeFinished() { return detail::g_pvp_flee_finished.exchange(false); }
+inline void requestPvpPlaceBoth() { detail::g_pvp_place_both.store(true); }
+inline bool takePvpPlaceBoth() { return detail::g_pvp_place_both.exchange(false); }
+// Local VS: let the knocked-out fighter stand up (Recall, held since the K.O.) after the move back to the starts.
+inline void requestPvpReviveDowned() { detail::g_pvp_revive_downed.store(true); }
+inline bool takePvpReviveDowned() { return detail::g_pvp_revive_downed.exchange(false); }
+// Local VS: while on, the fighters' TP does not rise above what it was when it went on (the round start's taunt
+// restores TP).
+inline void setPvpTpHold(bool on) { detail::g_pvp_tp_hold.store(on); }
+// Local VS asked for the coming battle: as each fighter other than the two players appears, it is moved far below
+// the arena, before the match freezes it (a frozen actor no longer shows a move).
+inline void setPvpLocalVsBattle(bool on) { detail::g_pvp_local_vs_battle.store(on); }
+// Training (Versus menu): a Local VS duel against an opponent player 1 picked, with endless rounds and no score.
+// Who controls the opponent: kTrainingStand (a dummy: its stance, guard and air tech are the training page's rows),
+// kTrainingCpu, kTrainingRunAway (CPU with the Strategy "Be Careful") or kTrainingHuman (controller 2 plays it, as in
+// Local VS), the overlay's TrainingBehaviour order. It can change during the duel (the training page, the F2
+// window). With CPU and Run away the opponent's party slot gets controller index 3, a port with no pad, so the game's
+// own battle AI plays it instead of controller 2.
+inline constexpr std::uint32_t kTrainingStand = 0, kTrainingCpu = 1, kTrainingRunAway = 2, kTrainingHuman = 3;
+// The dummy's rows: stance (stands, or jumps every 1.5 s) and guard (never, always, or after a hit until the hits
+// stop).
+inline constexpr std::uint32_t kTrainingStanceStand = 0, kTrainingStanceJump = 1;
+inline constexpr std::uint32_t kTrainingGuardOff = 0, kTrainingGuardAlways = 1, kTrainingGuardAfterHit = 2;
+inline void setPvpTrainingBehaviour(std::uint32_t behaviour) {
+    detail::g_pvp_training_behaviour.store(behaviour);
+    detail::g_pvp_training_cpu.store(detail::g_pvp_training.load() &&
+                                     (behaviour == kTrainingCpu || behaviour == kTrainingRunAway));
+}
+inline void setPvpTraining(bool on, std::uint32_t behaviour) {
+    detail::g_pvp_training.store(on);
+    setPvpTrainingBehaviour(behaviour);
+}
+inline bool pvpTraining() { return detail::g_pvp_training.load(); }
+// Training: open the battle menu's artes page (F8 or the F2 window); the overlay presses the buttons for player 1.
+inline void requestPvpTrainingArtesMenu() { detail::g_pvp_training_artes_request.store(true); }
+inline bool takePvpTrainingArtesMenu() { return detail::g_pvp_training_artes_request.exchange(false); }
+// Training: both fighters back at their starts (the pad's touchpad click; F7 goes through the overlay).
+inline void requestPvpTrainingReset() { detail::g_pvp_training_reset_request.store(true); }
+inline bool takePvpTrainingReset() { return detail::g_pvp_training_reset_request.exchange(false); }
+// Training: a Select double tap on controller `port` (the pad code sees the presses; the battle frame moves the
+// mode, since the game ignores the second press while its party plates are hidden). Local VS locks the modes.
+inline void requestControlModeAdvance(std::uint32_t port) {
+    if (port < detail::g_control_mode_advance.size()) detail::g_control_mode_advance[port].store(true);
+}
+inline bool takeControlModeAdvance(std::uint32_t port) {
+    return port < detail::g_control_mode_advance.size() && detail::g_control_mode_advance[port].exchange(false);
+}
+// Local VS: the control mode player `port` (0 or 1, which is also their controller) picked on the select screen
+// (kControlAuto, kControlSemiAuto or kControlManual). The duel writes it once its battle is up, so the game's battle
+// setup cannot put the saved mode back over it.
+inline void requestStartControlMode(std::uint32_t port, int mode) {
+    if (port < detail::g_start_control_mode.size()) detail::g_start_control_mode[port].store(mode);
+}
+inline int takeStartControlMode(std::uint32_t port) {
+    return port < detail::g_start_control_mode.size() ? detail::g_start_control_mode[port].exchange(-1) : -1;
+}
+// Puts a taken mode back when the duel could not write it yet (the controller records not there).
+inline void keepStartControlMode(std::uint32_t port, int mode) {
+    if (port < detail::g_start_control_mode.size()) {
+        int none = -1;
+        detail::g_start_control_mode[port].compare_exchange_strong(none, mode);
+    }
+}
+inline std::uint32_t pvpTrainingBehaviour() { return detail::g_pvp_training_behaviour.load(); }
+inline bool pvpTrainingCpu() { return detail::g_pvp_training_cpu.load(); }
+// Training: the opponent tries to tech in the air (taps guard while airborne after a hit); the game decides whether
+// the launch can be teched.
+inline bool trainingAirTech() { return detail::g_training_air_tech.load(); }
+inline std::uint32_t trainingStance() { return detail::g_training_stance.load(); }
+inline void setTrainingStance(std::uint32_t stance) { detail::g_training_stance.store(stance); }
+inline std::uint32_t trainingGuard() { return detail::g_training_guard.load(); }
+inline void setTrainingGuard(std::uint32_t guard) { detail::g_training_guard.store(guard); }
+inline void setTrainingAirTech(bool on) { detail::g_training_air_tech.store(on); }
+// Training: when the opponent last lost HP (steady clock milliseconds, 0 never) and whether it is off the ground.
+inline std::int64_t trainingDummyHitMs() { return detail::g_training_dummy_hit_ms.load(); }
+inline bool trainingDummyAirborne() { return detail::g_training_dummy_airborne.load(); }
+inline int trainingDummyAway() { return detail::g_training_dummy_away.load(); }
+inline std::int64_t trainingDummyBlockMs() { return detail::g_training_dummy_block_ms.load(); }
+// The dummy's action (actor +0x14): 3 standing, 9 after a backstep, 0xa holding guard, 0xb blocking, 0x10
+// backstep, 0x17 hit stun, 0x1f air tech (logs, 2026-12-20).
+inline constexpr std::uint32_t kDummyStanding = 3, kDummyAfterStep = 9, kDummyGuarding = 0xa, kDummyBlocking = 0xb,
+                               kDummyBackstep = 0x10, kDummyHitStun = 0x17;
+inline std::uint32_t trainingDummyAction() { return detail::g_training_dummy_action.load(); }
+inline std::uint32_t trainingDodgeCount() { return detail::g_training_dodge_count.load(); }
+inline void setTrainingDodgeCount(std::uint32_t count) { detail::g_training_dodge_count.store(count); }
+// The dummy's dodge: kTrainingDodgeOff, kTrainingDodgeAfterHit (as soon as it can after a hit) or
+// kTrainingDodgeAfterGuard (as soon as a block ends).
+inline constexpr std::uint32_t kTrainingDodgeOff = 0, kTrainingDodgeAfterHit = 1, kTrainingDodgeAfterGuard = 2;
+inline std::uint32_t trainingDodge() { return detail::g_training_dodge.load(); }
+inline void setTrainingDodge(std::uint32_t dodge) { detail::g_training_dodge.store(dodge); }
+inline std::int64_t trainingClockMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+            .count();
+}
+// Who gets HP back below half during training: kRecoverOpponent, kRecoverBoth or kRecoverOff (the overlay's
+// TrainingRecover order).
+inline constexpr std::uint32_t kRecoverOpponent = 0, kRecoverBoth = 1, kRecoverOff = 2;
+inline void setPvpTrainingRecover(std::uint32_t recover) { detail::g_pvp_training_recover.store(recover); }
+inline std::uint32_t pvpTrainingRecover() { return detail::g_pvp_training_recover.load(); }
+inline bool pvpLocalVsBattle() { return detail::g_pvp_local_vs_battle.load(); }
+inline bool togglePvpHideEnemies() {
+    setPvpHideEnemies(!pvpHideEnemies());
+    return pvpHideEnemies();
+}
+// Balance. Damage %: every HP drop of a party member is scaled by it (100 = the game's damage).
+inline std::uint32_t pvpDamagePercent() { return detail::g_pvp_damage_percent.load(); }
+inline void setPvpDamagePercent(std::uint32_t percent) { detail::g_pvp_damage_percent.store(percent); }
+// Infinite TP: party members' TP never drops below the most it has been this battle.
+inline bool pvpInfiniteTp() { return detail::g_pvp_infinite_tp.load(); }
+inline void setPvpInfiniteTp(bool on) { detail::g_pvp_infinite_tp.store(on); }
+// Training's max AC (F2 window): 6, 8 or 10, or Infinite (0), where AC is refilled to the most it can be each frame.
+inline constexpr std::array<std::uint32_t, 4> kTrainingMaxAcChoices = {6, 8, 10, 0};
+inline constexpr std::uint32_t kTrainingInfiniteAc = 10;  // the max shown while AC is Infinite
+inline std::uint32_t trainingMaxAc() { return detail::g_training_max_ac.load(); }
+inline void setTrainingMaxAc(std::uint32_t ac) { detail::g_training_max_ac.store(ac); }
+// Training: AC comes back all at once when the fighter stops attacking (the game's own refill) instead of the Versus
+// refill of 1 at a time.
+inline bool trainingInstantAc() { return detail::g_training_instant_ac.load(); }
+inline void setTrainingInstantAc(bool on) { detail::g_training_instant_ac.store(on); }
+// Training: the max TP tier to practise with; the casters (Elize, Rowen, Muzet) get 20 % more, as in Local VS.
+inline constexpr std::array<std::uint32_t, 3> kTrainingMaxTpChoices = {150, 250, 400};
+inline std::uint32_t trainingMaxTp() { return detail::g_training_max_tp.load(); }
+inline void setTrainingMaxTp(std::uint32_t tp) { detail::g_training_max_tp.store(tp); }
+// Rounds won by each player in the running match: a point each time the other player is knocked out.
+inline std::uint32_t pvpScore(int player) { return detail::g_pvp_score[player].load(); }
+inline void resetPvpScore() {
+    detail::g_pvp_score[0].store(0);
+    detail::g_pvp_score[1].store(0);
+}
+// A forfeit: `winner` (0 or 1) gets the points that win the set, so the result shows as after a last round.
+inline void awardPvpSet(int winner) {
+    detail::g_pvp_forfeit.store(true);
+    detail::g_pvp_score[winner].store(detail::g_pvp_rounds_to_win.load());
+}
+// True once after a forfeit: the overlay skips the rematch prompt and goes back to the fighter select.
+inline bool takePvpForfeit() { return detail::g_pvp_forfeit.exchange(false); }
+// Select held in the field (seen by cellPadGetData, which runs every frame): the overlay opens the Versus menu.
+inline void requestVersusMenu() { detail::g_versus_menu_request.store(true); }
+inline bool versusMenuRequested() { return detail::g_versus_menu_request.load(); }
+inline bool takeVersusMenuRequest() { return detail::g_versus_menu_request.exchange(false); }
+// Select held during a Training duel: the controller Training settings page.
+inline void requestTrainingMenu() { detail::g_training_menu_request.store(true); }
+inline bool trainingMenuRequested() { return detail::g_training_menu_request.load(); }
+inline bool takeTrainingMenuRequest() { return detail::g_training_menu_request.exchange(false); }
+// Whether player `player` (0 P1, 1 P2) has 0 AC, updated each battle frame. A Local VS duel then blocks their free run.
+inline void setOutOfAc(std::uint32_t player, bool out) {
+    if (player < 2) detail::g_out_of_ac[player].store(out);
+}
+inline bool outOfAc(std::uint32_t player) { return player < 2 && detail::g_out_of_ac[player].load(); }
+// How far player `player` (0, 1) has held L3 + R3 toward a forfeit, 0..1 (0 when not holding).
+inline void setForfeitHold(std::uint32_t player, float fraction) {
+    if (player < 2) detail::g_forfeit_hold[player].store(static_cast<std::uint32_t>(fraction * 1000.0f));
+}
+inline float forfeitHold(std::uint32_t player) {
+    return player < 2 ? static_cast<float>(detail::g_forfeit_hold[player].load()) / 1000.0f : 0.0f;
+}
+// Rounds (best of 3 or 5): while a match runs, knocking the other player out wins a round. Below the winning points the
+// loser is revived after 3 s the way a Life Bottle does it, and both players get full HP (the HP limit, if set).
+inline bool pvpRounds() { return detail::g_pvp_rounds.load(); }
+inline void setPvpRounds(bool on) { detail::g_pvp_rounds.store(on); }
+// Points that win the set: 2 for best of 3, 3 for best of 5.
+inline std::uint32_t pvpRoundsToWin() { return detail::g_pvp_rounds_to_win.load(); }
+inline void setPvpRoundsToWin(std::uint32_t points) { detail::g_pvp_rounds_to_win.store(points); }
+// Starts the next set: on the next battle frame every knocked-out party member is revived and both players
+// refilled.
+inline void requestPvpRoundReset() { detail::g_pvp_round_reset.store(true); }
+// Back off: after a round's KO the winner free-runs (L2 + left stick) away from the loser before the Life Bottle.
+inline bool pvpBackOff() { return detail::g_pvp_back_off.load(); }
+inline void setPvpBackOff(bool on) { detail::g_pvp_back_off.store(on); }
+// Even stats: player 2's stats are set to player 1's while on.
+inline bool pvpEvenStats() { return detail::g_pvp_even_stats.load(); }
+inline void setPvpEvenStats(bool on) { detail::g_pvp_even_stats.store(on); }
+// AC limit: in 1v1 both players' max AC is kPvpMaxAc, guarding earns no AC and critical hits stack past the game's 3.
+inline constexpr std::uint32_t kPvpMaxAc = 5;
+// Local VS: max AC starts at 6 and each round a player has lost adds 2 (AC is the comeback mechanic, 2026-12-19).
+inline constexpr std::uint32_t kLocalVsStartAc = 6;
+inline constexpr std::uint32_t kLocalVsAcPerLostRound = 2;
+inline bool pvpAcLimit() { return detail::g_pvp_ac_limit.load(); }
+inline void setPvpAcLimit(bool on) { detail::g_pvp_ac_limit.store(on); }
+// Rereads pvp-pad-sites.txt on the next battle frame.
+inline void requestPvpSiteReload() { detail::g_pvp_reload_sites.store(true); }
+
+// One battle actor as the PvP section shows it, copied from the last battle frame.
+struct PvpActorInfo {
+    std::uint32_t slot = 0;
+    std::uint32_t actor = 0;
+    std::uint32_t pad = 0;      // controller index (+0x30)
+    std::uint32_t side = 0;     // side marker (+0x34): 0 party, 1 enemy
+    std::uint32_t faction = 0;  // faction word (+0x278)
+    std::uint32_t target = 0;   // current opponent (+0x260)
+    bool enemy = false;         // spawned enemy (classified when first seen)
+    bool frozen = false;
+    bool sidelined = false;       // party member moved aside for a 1v1
+    std::uint32_t hp = 0;         // party members only; 0 when unknown
+    std::uint32_t character = 0;  // party members only: 1 Jude, 2 Milla, 3 Alvin, 4 Elize, 5 Rowen,
+                                  // 6 Leia, 7 Gaius, 8 Muzet, 9 Ludger; 0 when unknown
+    std::uint32_t tp = 0;         // party members only: current TP, full TP (character record) and AC
+    std::uint32_t tp_full = 0;
+    std::uint32_t ac = 0;
+    // The control mode of the actor's controller (Select double tap): kControlAuto, kControlSemiAuto or
+    // kControlManual; -1 when it cannot be read.
+    int control_mode = -1;
+};
+inline constexpr int kControlAuto = 0;
+inline constexpr int kControlSemiAuto = 1;
+inline constexpr int kControlManual = 2;
+std::vector<PvpActorInfo> pvpSnapshot();
+std::string pvpSiteStatus();
+
 }  // namespace tox2

@@ -81,14 +81,25 @@ func IsInteractive() bool { return isTerminal(os.Stdin) && isTerminal(os.Stdout)
 // ResolvePaths returns the absolute game directory and PUP path. A value given
 // as an argument wins over a dialog. A missing value opens a dialog unless
 // noDialogs is set or the console is not interactive, which is a usage error.
-// Choosing PS3_GAME itself is accepted and replaced by its parent.
+// Before the game dialog the player says whether the game is a disc folder or
+// an .iso file. Choosing PS3_GAME itself is accepted and replaced by its parent.
 func ResolvePaths(gameDir, pup string, interactive, noDialogs bool) (string, string, error) {
 	canDialog := interactive && !noDialogs
 	if gameDir == "" {
 		if !canDialog {
 			return "", "", &UsageError{"--game-dir is required when dialogs are not available"}
 		}
-		picked, err := PickFolder("Select the decrypted disc folder (the one that contains PS3_GAME)")
+		image, err := askDiscImage()
+		if err != nil {
+			return "", "", err
+		}
+		var picked string
+		if image {
+			picked, err = PickFile("Select the decrypted disc image (.iso)",
+				[][2]string{{"Disc image (*.iso)", "*.iso"}, {"All files", "*.*"}})
+		} else {
+			picked, err = PickFolder("Select the decrypted disc folder (the one that contains PS3_GAME)")
+		}
 		if err != nil {
 			return "", "", dialogError("--game-dir", err)
 		}
@@ -118,6 +129,71 @@ func ResolvePaths(gameDir, pup string, interactive, noDialogs bool) (string, str
 		return "", "", fmt.Errorf("resolve PUP path: %w", err)
 	}
 	return gameDir, pup, nil
+}
+
+// askDiscImage asks whether the game is a disc folder or an .iso file. An
+// empty answer means a folder, the launcher's original input.
+func askDiscImage() (bool, error) {
+	fmt.Fprint(stdout, "Is your game a disc folder or an .iso file? Type f for folder or i for iso [f] ")
+	line, err := stdin.ReadString('\n')
+	if err != nil && line == "" {
+		return false, fmt.Errorf("read answer: %w", err)
+	}
+	switch strings.ToLower(strings.TrimSpace(line)) {
+	case "i", "iso":
+		return true, nil
+	}
+	return false, nil
+}
+
+// PickUSACopy asks for the North American copy (BLUS31397) the English text is
+// taken from, as a folder or an .iso, and returns its path; an empty path means
+// the player keeps the Japanese text.
+func PickUSACopy() (string, error) {
+	fmt.Fprintln(stdout, "English text: the launcher takes it from your North American copy (BLUS31397).")
+	fmt.Fprint(stdout, "Is it a disc folder or an .iso file? Type f for folder, i for iso, or s to skip and keep the Japanese text [f] ")
+	line, err := stdin.ReadString('\n')
+	if err != nil && line == "" {
+		return "", fmt.Errorf("read answer: %w", err)
+	}
+	var picked string
+	switch strings.ToLower(strings.TrimSpace(line)) {
+	case "s", "skip":
+		return "", nil
+	case "i", "iso":
+		picked, err = PickFile("Select the decrypted North American disc image (.iso)",
+			[][2]string{{"Disc image (*.iso)", "*.iso"}, {"All files", "*.*"}})
+	default:
+		picked, err = PickFolder("Select the decrypted North American disc folder (the one that contains PS3_GAME)")
+	}
+	if err != nil {
+		return "", dialogError("--usa-dir", err)
+	}
+	return filepath.Abs(picked)
+}
+
+// PickDLC asks for the player's decrypted DLC, as the BLJS10188 folder or the
+// DLC English patch's zip, and returns its path; an empty path installs no DLC.
+func PickDLC() (string, error) {
+	fmt.Fprintln(stdout, "English DLC: the launcher translates your own DLC, already decrypted (the BLJS10188 folder).")
+	fmt.Fprint(stdout, "Is it a folder or a zip? Type f for folder, z for zip, or s to skip [s] ")
+	line, err := stdin.ReadString('\n')
+	if err != nil && line == "" {
+		return "", fmt.Errorf("read answer: %w", err)
+	}
+	var picked string
+	switch strings.ToLower(strings.TrimSpace(line)) {
+	case "f", "folder":
+		picked, err = PickFolder("Select the decrypted DLC folder (BLJS10188, the one that contains USRDIR)")
+	case "z", "zip":
+		picked, err = PickFile("Select the DLC zip", [][2]string{{"Zip archive (*.zip)", "*.zip"}, {"All files", "*.*"}})
+	default:
+		return "", nil
+	}
+	if err != nil {
+		return "", dialogError("--dlc-dir", err)
+	}
+	return filepath.Abs(picked)
 }
 
 // dialogError keeps a cancel as ErrCancelled and turns a missing dialog into a

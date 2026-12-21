@@ -47,6 +47,7 @@
 #include <vector>
 
 #include "core/guest_memory.h"
+#include "core/host_file.h"
 #include "core/log.h"
 #include "tox2/ppu_context.h"
 #include "hle/hle.h"
@@ -487,17 +488,16 @@ std::uint32_t inspect(Stream& stream) {
 
 std::optional<std::vector<std::uint8_t>> readFileRange(const std::filesystem::path& path, std::int64_t offset,
                                                        std::uint32_t size) {
-    std::ifstream in(path, std::ios::binary | std::ios::ate);
-    if (!in) return std::nullopt;
-    const auto file_size = static_cast<std::int64_t>(in.tellg());
+    // Through host::File, so a PNG inside a mounted disc image reads too.
+    const auto info = host::statPath(path);
+    if (!info || info->is_dir) return std::nullopt;
+    const auto file_size = static_cast<std::int64_t>(info->size);
     if (offset < 0 || offset > file_size) return std::nullopt;
     const std::int64_t available = file_size - offset;
     const std::int64_t count = size == 0 ? available : std::min<std::int64_t>(size, available);
-    std::vector<std::uint8_t> data(static_cast<std::size_t>(count));
-    in.seekg(offset);
-    in.read(reinterpret_cast<char*>(data.data()), count);
-    if (!in) return std::nullopt;
-    return data;
+    auto data = host::readFileRange(path, static_cast<std::uint64_t>(offset), static_cast<std::uint64_t>(count));
+    if (!data || static_cast<std::int64_t>(data->size()) != count) return std::nullopt;
+    return std::move(*data);
 }
 
 // cellPngDecCreate(CellPngDecMainHandle* mainHandle, const CellPngDecThreadInParam* threadInParam,

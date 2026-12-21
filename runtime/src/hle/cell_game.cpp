@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "core/fatal.h"
+#include "core/host_file.h"
 #include "core/log.h"
 #include "core/param_sfo.h"
 #include "tox2/ppu_context.h"
@@ -134,7 +135,7 @@ void gameBootCheck(Tox2PpuContext* ctx, std::uint8_t* base) {
         auto parsed = readParamSfoFile(sfo_path);
         if (parsed) {
             sfo = std::move(*parsed);
-        } else if (std::filesystem::exists(sfo_path)) {
+        } else if (host::pathKind(sfo_path) != host::PathKind::Missing) {
             logWarn("tox2: game: {}: {}", sfo_path.string(), parsed.error());
         }
     }
@@ -184,7 +185,7 @@ void gameDataCheck(Tox2PpuContext* ctx, std::uint8_t* base) {
         if (parsed) {
             sfo = std::move(*parsed);
             file_missing = false;
-        } else if (std::filesystem::exists(sfo_path)) {
+        } else if (host::pathKind(sfo_path) != host::PathKind::Missing) {
             file_missing = false;  // present but unreadable: the category check below reports it
             logWarn("tox2: game: {}: {}", sfo_path.string(), parsed.error());
         }

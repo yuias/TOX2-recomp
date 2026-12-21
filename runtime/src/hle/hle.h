@@ -9,6 +9,7 @@
 #include <initializer_list>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <span>
 #include <string>
 #include <string_view>
@@ -49,6 +50,27 @@ std::span<const HleEntry> cellRtcHandlers();
 // Replaces the host time zone as the offset (minutes east of UTC, daylight saving included) that
 // cellRtcConvertUtcToLocalTime adds; nullopt restores the host time zone. Intended for tests.
 void setRtcLocalOffsetMinutes(std::optional<std::int32_t> minutes);
+
+// Handlers of the cellNetCtl imports: Init, Term and the network start dialog, which the title's Download Shop
+// entry opens. In Versus the dialog is the Versus menu.
+std::span<const HleEntry> cellNetCtlHandlers();
+
+// True while the game waits on the network start dialog in Versus: the overlay shows the Versus menu.
+bool versusEntryRequested();
+
+// Closes the Versus menu; the game gets "not connected" and returns to the title. Any thread; ignored when no menu
+// is open.
+void answerVersusEntry();
+// Local VS without the save screen: the next cellSaveDataListLoad2 takes the save `dir_name` (for example
+// "BLJS10188_SAVE1_003") without showing the list or the confirmation. When no listed save has that name the list
+// shows as usual. One-shot; an empty name clears it. Any thread.
+void setNextLoadPick(std::string dir_name);
+// The directory name of the save the last ListLoad2 picked (by the player or by setNextLoadPick); empty before the
+// first. Any thread.
+std::string lastListLoadPick();
+
+// Forgets the dialog state. Intended for tests.
+void resetCellNetCtl();
 
 // Handlers of the sceNp module.
 std::span<const HleEntry> sceNpHandlers();
@@ -162,6 +184,10 @@ public:
 // Neutral standard pad: sticks centred, no button pressed, sensors at rest.
 inline constexpr std::uint32_t kPadCapabilityStandard = 0x1f;  // conformity, pressure, sensor, HP stick, actuator
 PadPortState neutralPadState();
+// Lets controller input reach the game. Until then cellPadGetData reports no buttons held: input during
+// the boot logos freezes the game. The second save data call (the title screen's save list) opens it,
+// and so does a timeout counted from the first pad poll.
+void openPadBootGate();
 
 // Replaces the pad input source (null: no pad connected on any port). Call before the guest runs
 // or under the kernel lock.
@@ -177,6 +203,22 @@ bool setPadBackend(std::string_view name);
 // does not act in the game. Under the kernel lock.
 void setPadIntercepted(bool intercepted);
 bool padIntercepted();
+// The same hold for an overlay screen that reads both pads itself (Local VS): while on, the game sees no input, and
+// when it ends the release phase above applies. Any thread (atomic); the guest's next cellPadGetData picks it up.
+void setPadHeldByOverlay(bool held);
+// Buttons the runtime presses on port 0 in place of the player (Local VS's flee after a declined rematch):
+// digital1 and digital2 as CellPadData words 2 and 3. 0 and 0 give port 0 back to its pad.
+void setPadScript(std::uint16_t digital1, std::uint16_t digital2);
+// The same on port 0 or 1; it also runs while the overlay holds the pads.
+void setPadScriptOn(std::uint32_t port, std::uint16_t digital1, std::uint16_t digital2);
+// The left stick (x, y; 0x80 centred, y 0x00 up) while port's script runs; empty for centred.
+void setPadScriptStick(std::uint32_t port, std::optional<std::pair<std::uint8_t, std::uint8_t>> stick);
+// A script that runs even with no button pressed (the training opponent standing still); setPadScriptOn(port, 0, 0)
+// ends it. A scripted port counts as connected, so it works without a second pad.
+void setPadScriptHeld(std::uint32_t port, std::uint16_t digital1, std::uint16_t digital2);
+// Ports (bit n = port n) on which L3 and R3 held together reach the game as both released: Local VS blocks Ludger's
+// transformation, which takes the opponent out of the fight. Any thread (atomic).
+void setPadTransformBlock(std::uint32_t ports);
 
 // The provider's state of `port` without touching what the game was told (no change detection, no
 // connect/assign flags). For system dialogs that read the host pad directly. Under the kernel lock.

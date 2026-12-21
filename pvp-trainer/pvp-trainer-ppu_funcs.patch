@@ -1,0 +1,31 @@
+--- a/generated/ppu/ppu_funcs.h
++++ b/generated/ppu/ppu_funcs.h
+@@ -29372,3 +29372,28 @@
+ TOX2_PPU_FUNC(imp_00c90948);
+ TOX2_PPU_FUNC(imp_00c90968);
+ TOX2_PPU_FUNC(imp_00c90988);
++
++// PvP sandbox (hand-added, not from ps3tool): every read of an actor's side marker +0x34 goes
++// through tox2PvpSide with a site number (pvp-sites.tsv maps it to the function). While F3 holds
++// Jude on the enemy side the runtime stores his actor in tox2_pvp_pad_actor; a site reading his
++// marker is reported once through tox2_pvp_site_cb, and a site whose bit is set in
++// tox2_pvp_site_override reads 0 (party) for him, so the controller checks can be found and
++// passed without changing what targeting and hit checks see. The runtime (threads.cpp) defines
++// the same selectany objects, so programs linking either side alone still link.
++#define TOX2_PVP_SITES 4096u
++__declspec(selectany) volatile uint32_t tox2_pvp_pad_actor = 0;
++__declspec(selectany) volatile uint8_t tox2_pvp_site_override[TOX2_PVP_SITES] = {0};
++__declspec(selectany) volatile uint8_t tox2_pvp_site_seen[TOX2_PVP_SITES] = {0};
++__declspec(selectany) void (*volatile tox2_pvp_site_cb)(uint32_t site, uint32_t fn) = 0;
++static inline uint64_t tox2PvpSide(uint8_t* base, uint64_t reg, uint32_t site, uint32_t fn) {
++    const uint32_t actor = (uint32_t)reg;
++    const uint32_t value = tox2Read32(base, actor + 0x34u);
++    const uint32_t jude = tox2_pvp_pad_actor;
++    if (jude == 0u || actor != jude) return value;
++    if (!tox2_pvp_site_seen[site]) {
++        tox2_pvp_site_seen[site] = 1;
++        void (*cb)(uint32_t, uint32_t) = tox2_pvp_site_cb;
++        if (cb) cb(site, fn);
++    }
++    return tox2_pvp_site_override[site] ? 0u : value;
++}

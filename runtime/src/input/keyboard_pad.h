@@ -109,9 +109,12 @@ struct PadProviderOptions {
 // Port 0: padStateFromInput of the state's reported buttons and analog snapshot; other ports are
 // empty. A trigger held on the gamepad alone reports its analog pressure; keyboard or script input
 // (and the minimum-visible tail of a released trigger) report 0xFF, like a digital button.
+// With `second_state`, port 1 serves that state while a gamepad is connected on it (--multi-pad);
+// the keyboard and the script only ever write the port 0 state.
 // `clock` defaults to steady_clock::now and is injectable for tests.
 std::unique_ptr<PadProvider> makeKeyboardPadProvider(std::shared_ptr<KeyboardPadState> state,
                                                      std::function<KeyboardPadState::Clock::time_point()> clock = {},
-                                                     PadProviderOptions options = {});
+                                                     PadProviderOptions options = {},
+                                                     std::shared_ptr<KeyboardPadState> second_state = nullptr);
 
 }  // namespace tox2

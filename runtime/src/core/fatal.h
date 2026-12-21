@@ -70,6 +70,7 @@ bool addStopHook(StopHookFn fn);
 // Context of the guest thread running on the calling host thread (nullptr on other threads);
 // fatal() dumps its registers and trace ring. The thread layer sets it when a guest thread starts.
 void setFatalContext(const Tox2PpuContext* ctx);
+const Tox2PpuContext* fatalContext();
 
 // What fatal() prints for a thread that is not a PPU guest thread (an SPU thread): `subject` is whatever
 // was passed to setFatalDump. The text may end in a newline. Takes precedence over the PPU context.

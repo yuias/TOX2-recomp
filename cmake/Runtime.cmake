@@ -156,6 +156,8 @@ function(tox2_runtime_add_core)
     runtime/src/core/census.cpp
     runtime/src/core/cpu_hooks.cpp
     runtime/src/core/dispatch.cpp
+    runtime/src/core/versus_title.cpp
+    runtime/src/core/versus_labels.cpp
     runtime/src/core/elf_loader.cpp
     runtime/src/core/event_history.cpp
     runtime/src/core/fatal.cpp
@@ -163,6 +165,8 @@ function(tox2_runtime_add_core)
     runtime/src/core/guest_dump.cpp
     runtime/src/core/guest_memory.cpp
     ${host_file_provider}
+    runtime/src/core/host_file.cpp
+    runtime/src/core/disc_image.cpp
     ${host_memory_provider}
     runtime/src/core/host_priority.cpp
     runtime/src/core/latency_stats.cpp
@@ -170,6 +174,8 @@ function(tox2_runtime_add_core)
     runtime/src/core/param_sfo.cpp
     runtime/src/core/perf_log.cpp
     runtime/src/core/png_image.cpp
+    runtime/src/core/lzma_decode.cpp
+    runtime/src/core/game_faces.cpp
     runtime/src/core/reservation.cpp
     runtime/src/core/thread_cpu.cpp
     runtime/src/core/threads.cpp
@@ -199,6 +205,7 @@ function(tox2_runtime_add_core)
     runtime/src/hle/save_dialog_model.cpp
     runtime/src/hle/save_dialog_text.cpp
     runtime/src/hle/sce_np.cpp
+    runtime/src/hle/cell_net_ctl.cpp
     runtime/src/hle/sce_np_trophy.cpp
     runtime/src/hle/sys_prx_for_user.cpp
     runtime/src/hle/sys_prx_for_user_libc.cpp

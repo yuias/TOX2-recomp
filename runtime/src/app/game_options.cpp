@@ -25,8 +25,9 @@ const std::string kUsage = std::format(
         "                [--log-level trace|debug|info|warn|error]\n"
         "                [--quiet-hle] [--load-only] [--png-dump DIR]\n"
         "                [--dialog-answer yes|no|ok] [--save-dialog auto|cancel|window] [--ui-font PATH]\n"
+        "                [--mode vanilla|versus] (without it the game asks at start)\n"
         "                [--pad none|neutral|keyboard|gamepad|keyboard+gamepad]\n"
-        "                [--pad-script FILE] [--pad-probe] [--audio none|{}] [--audio-dump FILE]\n"
+        "                [--pad-script FILE] [--pad-probe] [--multi-pad] [--hostile-jude] [--audio none|{}] [--audio-dump FILE]\n"
         "                [--render none|vulkan] [--rsx-capture N[,M...]] [--rsx-census FILE]\n"
         "                [--dump-frames DIR] [--dump-frames-every K] [--shader-cache DIR]\n"
         "                [--resolution-scale N] [--aa-mode supersample|msaa|dlaa] [--vk-validation] [--no-window]\n"
@@ -186,6 +187,14 @@ bool setDialogAnswerOption(ParseState& state, std::string_view label, const RawI
         return fail(error, std::format("error: {} needs yes, no or ok\n", label));
     }
     state.options.dialog_answer = item.text;
+    return true;
+}
+
+bool setMode(ParseState& state, std::string_view label, const RawItem& item, std::string& error) {
+    if (item.text != "vanilla" && item.text != "versus") {
+        return fail(error, std::format("error: {} needs vanilla or versus\n", label));
+    }
+    state.options.mode = item.text;
     return true;
 }
 
@@ -428,6 +437,7 @@ constexpr auto kEntries = std::to_array<OptionEntry>({
         {{"log-level", OptionKind::String}, setLogLevelOption},
         {{"dialog-answer", OptionKind::String}, setDialogAnswerOption},
         {{"save-dialog", OptionKind::String}, setSaveDialog},
+        {{"mode", OptionKind::String}, setMode},
         {{"pad", OptionKind::String}, setPad},
         {{"audio", OptionKind::String}, setAudio},
         {{"render", OptionKind::String}, setRender},
@@ -438,6 +448,8 @@ constexpr auto kEntries = std::to_array<OptionEntry>({
         {{"quiet-hle", OptionKind::Flag}, setFlag<&GameOptions::quiet_hle>},
         {{"load-only", OptionKind::Flag}, setFlag<&GameOptions::load_only>},
         {{"pad-probe", OptionKind::Flag, false, OptionNeeds::Window}, setFlag<&GameOptions::pad_probe>},
+        {{"multi-pad", OptionKind::Flag}, setFlag<&GameOptions::multi_pad>},
+        {{"hostile-jude", OptionKind::Flag}, setFlag<&GameOptions::hostile_jude>},
         {{"vk-validation", OptionKind::Flag, false, OptionNeeds::Renderer}, setFlag<&GameOptions::vk_validation>},
         {{"no-window", OptionKind::Flag}, setFlag<&GameOptions::no_window>},
         {{"lwmutex-watch", OptionKind::Flag}, setFlag<&GameOptions::lwmutex_watch>},
@@ -708,6 +720,9 @@ std::optional<OptionsError> settle(ParseState& state, const std::string& file_no
     }
     if (!opt.pad_script.empty() && !padUsesKeyboard(opt.pad)) {
         return combined("error: --pad-script needs --pad keyboard or keyboard+gamepad\n");
+    }
+    if (opt.multi_pad && !padUsesGamepad(opt.pad)) {
+        return combined("error: --multi-pad needs --pad gamepad or keyboard+gamepad\n");
     }
     // A window means somebody is listening; unattended runs must not need a sound device.
     if (!state.audio_given) opt.audio = opt.window ? std::string(kHostAudioOutput) : "none";

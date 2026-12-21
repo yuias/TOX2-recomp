@@ -10,11 +10,14 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <format>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <tuple>
@@ -25,6 +28,7 @@
 #include "core/host_file.h"
 #include "core/log.h"
 #include "core/threads.h"
+#include "core/versus_labels.h"
 #include "tox2/ppu_context.h"
 #include "lv2/cell_error.h"
 #include "lv2/sys_sync.h"
@@ -59,6 +63,15 @@ constexpr std::uint32_t kDirentSize = 258;
 constexpr std::uint8_t kTypeDirectory = 1;
 constexpr std::uint8_t kTypeRegular = 2;
 
+enum class ArchivePart : std::uint8_t { None, Header, Data };
+
+ArchivePart archivePartOf(const std::filesystem::path& host) {
+    const std::string name = host.filename().string();
+    if (name == "FILEHEADER.TOFHDB") return ArchivePart::Header;
+    if (name == "TLFILE.TLDAT") return ArchivePart::Data;
+    return ArchivePart::None;
+}
+
 struct DirEntry {
     std::string name;
     bool is_dir;
@@ -74,6 +87,8 @@ struct FsObject {
     VfsDevice device = VfsDevice::None;
     VfsDeviceInfo info = {512, true};
     bool read_only = false;
+    // The game's archive index or data file, whose reads the Versus title labels hook (core/versus_labels.h).
+    ArchivePart archive = ArchivePart::None;
     host::File file;
     std::int32_t flags = 0;
     std::vector<DirEntry> entries;
@@ -82,6 +97,20 @@ struct FsObject {
     // append seeks, lseek), which other threads can reach at once now that the kernel lock is dropped around host I/O.
     std::mutex io_mutex;
 };
+
+// TOX2_TRACE_FILE_READS=1: logs every file read (fd, offset, size), to map the game's archive reads to its entries.
+// A diagnostic; off by default.
+bool traceFileReads() {
+    static const bool enabled = [] {
+        const char* value = std::getenv("TOX2_TRACE_FILE_READS");  // NOLINT(concurrency-mt-unsafe): read once
+        return value != nullptr && value[0] == '1';
+    }();
+    return enabled;
+}
+
+void traceFileRead(std::uint32_t fd, std::uint64_t offset, std::uint64_t size) {
+    if (traceFileReads()) tox2::logInfo("FILEREAD fd {} offset {:#x} size {:#x}", fd, offset, size);
+}
 
 std::mutex g_table_mutex;
 std::map<std::uint32_t, std::shared_ptr<FsObject>> g_objects;
@@ -178,10 +207,9 @@ std::uint32_t vfsError(VfsStatus status) { return status == VfsStatus::NotMounte
 std::uint32_t notFoundOrNotDir(const stdfs::path& host) {
     for (stdfs::path parent = host.parent_path(); !parent.empty() && parent != parent.parent_path();
          parent = parent.parent_path()) {
-        std::error_code ec;
-        const stdfs::file_status status = stdfs::status(parent, ec);
-        if (stdfs::exists(status)) {
-            return stdfs::is_directory(status) ? kCellEnoent : kCellEnotdir;
+        const host::PathKind kind = host::pathKind(parent);
+        if (kind != host::PathKind::Missing) {
+            return kind == host::PathKind::Directory ? kCellEnoent : kCellEnotdir;
         }
     }
     return kCellEnoent;
@@ -231,10 +259,9 @@ std::uint32_t openFile(std::string_view path, std::int32_t flags, std::uint32_t&
         return vfsError(res.status);
     }
 
-    std::error_code ec;
-    const stdfs::file_status status = stdfs::status(res.host, ec);
-    const bool exists = stdfs::exists(status);
-    if (stdfs::is_directory(status)) {
+    const host::PathKind kind = host::pathKind(res.host);
+    const bool exists = kind != host::PathKind::Missing;
+    if (kind == host::PathKind::Directory) {
         return kCellEisdir;
     }
 
@@ -294,6 +321,7 @@ std::uint32_t openFile(std::string_view path, std::int32_t flags, std::uint32_t&
 
     auto object = std::make_shared<FsObject>();
     object->file = std::move(*file);
+    object->archive = archivePartOf(res.host);
     object->flags = flags;
     object->device = res.device;
     object->info = res.info;
@@ -319,23 +347,19 @@ std::uint32_t openDirectory(std::string_view path, std::uint32_t& fd) {
             object->entries.push_back({std::move(name), true});
         }
     } else {
-        std::error_code ec;
-        const stdfs::file_status status = stdfs::status(res.host, ec);
-        if (!stdfs::exists(status)) {
+        const host::PathKind kind = host::pathKind(res.host);
+        if (kind == host::PathKind::Missing) {
             return notFoundOrNotDir(res.host);
         }
-        if (!stdfs::is_directory(status)) {
+        if (kind != host::PathKind::Directory) {
             return kCellEnotdir;
         }
-        stdfs::directory_iterator it(res.host, stdfs::directory_options::skip_permission_denied, ec);
-        for (const stdfs::directory_iterator end; !ec && it != end; it.increment(ec)) {
-            const std::u8string name = it->path().filename().u8string();
-            std::error_code type_ec;
-            object->entries.push_back(
-                    {std::string(reinterpret_cast<const char*>(name.data()), name.size()), it->is_directory(type_ec)});
-        }
-        if (ec) {
+        auto listed = host::listDirectory(res.host);
+        if (!listed) {
             return kCellEio;
+        }
+        for (host::DirectoryEntry& entry : *listed) {
+            object->entries.push_back({std::move(entry.name), entry.is_dir});
         }
     }
 
@@ -426,7 +450,21 @@ std::uint64_t transfer(FsObject& file, bool write, std::uint8_t* data, std::uint
         // A failed seek leaves the position as it was; the write below reports any I/O error.
         std::ignore = file.file.seek(0, kSeekEnd);
     }
-    return transferLocked(file.file, write, data, size, code);
+    if (!write && traceFileReads()) {
+        if (const auto position = file.file.seek(0, kSeekCur)) traceFileRead(0, *position, size);
+    }
+    if (write || file.archive == ArchivePart::None) return transferLocked(file.file, write, data, size, code);
+    const auto position = file.file.seek(0, kSeekCur);
+    if (!position) return transferLocked(file.file, write, data, size, code);
+    if (file.archive == ArchivePart::Data) {
+        if (const auto served = tox2::versusLabelsRead(*position, data, size)) {
+            std::ignore = file.file.seek(static_cast<std::int64_t>(*position + *served), kSeekSet);
+            return *served;
+        }
+    }
+    const std::uint64_t total = transferLocked(file.file, write, data, size, code);
+    if (file.archive == ArchivePart::Header) tox2::versusLabelsOnHeaderRead(*position, data, total);
+    return total;
 }
 
 // Like transfer() at an absolute offset, leaving the file position where it was (the console's
@@ -447,8 +485,13 @@ std::uint64_t transferAt(FsObject& file, bool write, std::uint64_t offset, std::
         code = write ? kCellEinval : kCellOk;
     } else if (const auto moved = file.file.seek(static_cast<std::int64_t>(offset), kSeekSet); !moved) {
         code = mapHostError(moved.error(), {});
+    } else if (const auto served = !write && file.archive == ArchivePart::Data
+                                           ? tox2::versusLabelsRead(offset, data, size)
+                                           : std::nullopt) {
+        total = *served;
     } else {
         total = transferLocked(file.file, write, data, size, code);
+        if (!write && file.archive == ArchivePart::Header) tox2::versusLabelsOnHeaderRead(offset, data, total);
     }
     // Best effort: the transfer's result is already decided, and a failed restore has no error to report.
     std::ignore = file.file.seek(static_cast<std::int64_t>(*saved), kSeekSet);
@@ -658,7 +701,7 @@ std::uint32_t fsMkdirGuest(std::uint8_t* base, std::uint32_t path_addr) {
         code = kCellErofs;
     } else {
         std::error_code ec;
-        if (stdfs::exists(stdfs::symlink_status(res.host, ec))) {
+        if (stdfs::exists(stdfs::symlink_status(res.host, ec)) || host::pathKind(res.host) != host::PathKind::Missing) {
             code = kCellEexist;
         } else if (res.protected_parent) {
             code = kCellEacces;
@@ -682,8 +725,7 @@ std::uint32_t fsUnlinkGuest(std::uint8_t* base, std::uint32_t path_addr) {
     } else if (res.status != VfsStatus::Ok) {
         code = vfsError(res.status);
     } else {
-        std::error_code ec;
-        if (stdfs::is_directory(stdfs::status(res.host, ec))) {
+        if (host::pathKind(res.host) == host::PathKind::Directory) {
             code = kCellEisdir;
         } else if (res.read_only) {
             code = kCellErofs;
@@ -715,6 +757,7 @@ std::uint32_t fsReadWithOffset(std::uint8_t* base, std::uint32_t fd, std::uint64
     if (size != 0 && (buf == 0 || !guestRangeOk(buf, size))) {
         return finish(kCellEfault, 0);
     }
+    traceFileRead(fd, offset, size);
     std::uint32_t code = kCellOk;
     const std::uint64_t done = transferAt(*file, false, offset, base + buf, size, code);
     return finish(code, done);

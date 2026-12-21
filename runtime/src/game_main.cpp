@@ -29,11 +29,14 @@
 #include "audio/coreaudio_output.h"
 #endif
 #include "audio/wav_file.h"
+#include "core/versus_title.h"
 #include "core/boot.h"
+#include "core/disc_image.h"
 #include "core/census.h"
 #include "core/dispatch.h"
 #include "core/elf_loader.h"
 #include "core/fatal.h"
+#include "core/game_mode.h"
 #include "core/guest_dump.h"
 #include "core/guest_memory.h"
 #include "core/host_priority.h"
@@ -332,19 +335,33 @@ std::unique_ptr<tox2::RsxExecutor> createVulkanExecutor(const tox2::GameOptions&
         presenter_options.on_close = [] {
             tox2::stopProcess(tox2::ExitCode::ProcessExit, "tox2: stop: window closed");
         };
-        if (keyboard && tox2::padUsesKeyboard(opt.pad)) {
-            // These run on the window thread; the state is lock-free, so the guest never waits on it.
+        const bool use_keyboard = keyboard && tox2::padUsesKeyboard(opt.pad);
+        if (use_keyboard) {
             // Focus loss releases the keyboard source only: the gamepad thread is the sole writer of its own.
-            presenter_options.on_key = [keyboard](const tox2::KeyMessage& key) {
-                keyboard->keyEvent(key.scan_code, key.down, key.repeat, tox2::KeyboardPadState::Clock::now());
-                if (key.repeat) return;
-                if (const std::optional<tox2::PadButton> button = tox2::padButtonForScanCode(key.scan_code)) {
-                    tox2::logDebug("tox2: pad: key {:#x} {} -> {}", key.scan_code, key.down ? "down" : "up",
-                                   tox2::padButtonName(*button));
-                }
-            };
             presenter_options.on_focus_lost = [keyboard] { keyboard->releaseAll(tox2::InputSource::Keyboard); };
         }
+        // These run on the window thread and must stay cheap: the pad feed is lock-free state, and
+        // the snapshot key only queues the dump on a worker thread.
+        presenter_options.on_key = [keyboard, use_keyboard](const tox2::KeyMessage& key) {
+            // F9 (scan code 0x43 in the set the window layer reports) is not a pad key, so the
+            // guest-memory snapshot trigger sits next to the pad feed instead of inside it and
+            // works in every pad mode.
+            if (key.down && !key.repeat && key.scan_code == 0x43) tox2::requestGuestSnapshot();
+            // Battle research: F10 (0x44) queues a test battle while TOX2_BATTLE_TEST is set.
+            if (key.down && !key.repeat && key.scan_code == 0x44) tox2::requestTestBattle();
+            // PvP sandbox: F4 (0x3e) toggles freezing the enemies; the actor watch applies it on the next frame.
+            // F3 (the 1v1 match) and F5 (the PvP HUD) belong to the overlay.
+            if (key.down && !key.repeat && key.scan_code == 0x3e && tox2::versusMode()) {
+                tox2::logInfo("PVP: F4 pressed, enemy freeze {}", tox2::togglePvpFreeze() ? "on" : "off");
+            }
+            if (!use_keyboard) return;
+            keyboard->keyEvent(key.scan_code, key.down, key.repeat, tox2::KeyboardPadState::Clock::now());
+            if (key.repeat) return;
+            if (const std::optional<tox2::PadButton> button = tox2::padButtonForScanCode(key.scan_code)) {
+                tox2::logDebug("tox2: pad: key {:#x} {} -> {}", key.scan_code, key.down ? "down" : "up",
+                               tox2::padButtonName(*button));
+            }
+        };
         presenter = tox2::Presenter::create(*context, std::move(presenter_options), error);
         if (!presenter) {
             error = "window: " + error;
@@ -759,10 +776,29 @@ int main(int argc, char** argv) {
                       cwd_ec.message());
     }
 
+    // Vanilla or Versus: --mode (or "mode" in config.json) decides, else the start screen in the game window asks.
+    // A run without a window (tests, tools) is never asked and stays Versus.
+    if (const std::optional<tox2::GameMode> given = tox2::parseGameMode(opt.mode)) {
+        tox2::setGameMode(*given);
+        tox2::logInfo("tox2: game mode: {}", tox2::versusMode() ? "Versus" : "Vanilla");
+    } else if (opt.window) {
+        tox2::leaveGameModeOpen();
+        tox2::logInfo("tox2: game mode: asked on the start screen");
+    }
+
     std::error_code ec;
     tox2::VfsCliOptions cli;
+    bool disc_image = false;
     if (!opt.game_dir.empty()) {
-        if (!std::filesystem::is_directory(opt.game_dir, ec)) {
+        // The game directory can also be a decrypted disc image (.iso): mounted, it reads like the disc folder.
+        if (tox2::host::isDiscImagePath(opt.game_dir) && std::filesystem::is_regular_file(opt.game_dir, ec)) {
+            if (const auto mounted = tox2::host::mountDiscImage(opt.game_dir); !mounted) {
+                std::fprintf(stderr, "error: disc image %s: %s\n", opt.game_dir.string().c_str(),
+                             mounted.error().c_str());
+                return static_cast<int>(tox2::ExitCode::Usage);
+            }
+            disc_image = true;
+        } else if (!std::filesystem::is_directory(opt.game_dir, ec)) {
             std::fprintf(stderr, "error: game directory %s does not exist\n", opt.game_dir.string().c_str());
             return static_cast<int>(tox2::ExitCode::Usage);
         }
@@ -779,6 +815,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "error: cannot open log file %s\n", opt.log_file.string().c_str());
         return static_cast<int>(tox2::ExitCode::Usage);
     }
+    if (disc_image) tox2::logInfo("tox2: disc: reading the disc image {}", opt.game_dir.string());
 
     if (!opt.settings_file.empty()) {
         g_settings_store = new tox2::SettingsStore(opt.settings_file, tox2::gameOptionSpecs());
@@ -839,6 +876,8 @@ int main(int argc, char** argv) {
     tox2::setLwmutexFastPathEnabled(opt.lwmutex_fast_path);
     // Before boot creates the process lwmutexes, which the watch has to register.
     tox2::setLwmutexWatchEnabled(opt.lwmutex_watch);
+    // Before boot: the actor watch reads it on the frame update's entry.
+    tox2::setHostileJudeEnabled(opt.hostile_jude);
     // Before any guest thread exists: the mode fixes the slot capacity and the lock rules those threads start with.
     tox2::setPpuThreadsMode(opt.ppu_threads);
     tox2::logInfo("tox2: ppu threads: {}", opt.ppu_threads == tox2::PpuThreadsMode::Legacy   ? "legacy"
@@ -979,12 +1018,20 @@ int main(int argc, char** argv) {
     // thread, the script thread and the gamepad thread each write their own source of it. The executor
     // factory below copies it, so it is created first.
     std::shared_ptr<tox2::KeyboardPadState> keyboard;
+    // The port 1 state, created only for --multi-pad with a gamepad in the pad. Only the gamepad
+    // hub writes it; the keyboard and the script stay on port 0.
+    std::shared_ptr<tox2::KeyboardPadState> keyboard_second;
     if (tox2::padUsesKeyboard(opt.pad) || tox2::padUsesGamepad(opt.pad)) {
         keyboard = std::make_shared<tox2::KeyboardPadState>();
+        if (opt.multi_pad && tox2::padUsesGamepad(opt.pad)) {
+            keyboard_second = std::make_shared<tox2::KeyboardPadState>();
+        }
         // With the keyboard in the pad, port 0 is always there; a gamepad-only pad follows the hardware.
-        tox2::setPadProvider(tox2::makeKeyboardPadProvider(keyboard, {}, {.always_connected = opt.pad != "gamepad"}));
+        tox2::setPadProvider(tox2::makeKeyboardPadProvider(keyboard, {}, {.always_connected = opt.pad != "gamepad"},
+                                                           keyboard_second));
         std::string where;
         if (opt.window) where += " (window)";
+        if (keyboard_second) where += " (multi-pad)";
         if (!opt.pad_script.empty()) {
             where += std::format(" (script {}, {} events)", opt.pad_script.filename().string(),
                                  opt.pad_script_data.events.size());
@@ -1024,7 +1071,11 @@ int main(int argc, char** argv) {
                 tox2::padUsesGamepad(opt.pad) ? keyboard : nullptr,
                 {.is_foreground = tox2::processOwnsForegroundWindow,
                  .detect_steam = tox2::detectSteamContext,
-                 .probe = opt.pad_probe});
+                 .probe = opt.pad_probe,
+                 .second_state = keyboard_second,
+                 .multi_pad = opt.multi_pad,
+                 // Training only: the overlay drops the request outside a training duel.
+                 .on_touchpad = [] { tox2::requestPvpTrainingReset(); }});
     }
 #elif defined(__APPLE__)
     // The framework reports controllers on the main queue, which runWithHostEventLoop below serves.
@@ -1036,7 +1087,9 @@ int main(int argc, char** argv) {
                 tox2::padUsesGamepad(opt.pad) ? keyboard : nullptr,
                 {.is_foreground = tox2::processOwnsForegroundWindow,
                  .detect_steam = tox2::detectSteamContext,
-                 .probe = opt.pad_probe});
+                 .probe = opt.pad_probe,
+                 .second_state = keyboard_second,
+                 .multi_pad = opt.multi_pad});
     }
 #else
     if (tox2::padUsesGamepad(opt.pad) || opt.pad_probe) tox2::logWarn("tox2: pad: no gamepad backend on this platform");

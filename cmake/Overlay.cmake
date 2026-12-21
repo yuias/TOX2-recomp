@@ -49,11 +49,15 @@ function(tox2_overlay_add)
 
   add_library(tox2_overlay STATIC
     runtime/src/overlay/debug_overlay.cpp
+    runtime/src/overlay/local_vs_model.cpp
+    runtime/src/overlay/local_vs_screen.cpp
     runtime/src/overlay/overlay_model.cpp
     runtime/src/overlay/overlay_panels.cpp
     runtime/src/overlay/overlay_sources.cpp
     runtime/src/overlay/save_dialog_overlay.cpp
-    runtime/src/overlay/ui_font.cpp)
+    runtime/src/overlay/start_screen.cpp
+    runtime/src/overlay/ui_font.cpp
+    runtime/src/pvp_menu/pvp_menu.cpp)
   if(WIN32)
     target_sources(tox2_overlay PRIVATE runtime/src/overlay/overlay_platform_win32.cpp)
   elseif(APPLE)
@@ -72,6 +76,13 @@ function(tox2_overlay_add)
   add_test(NAME overlay_core COMMAND tox2_overlay_tests)
   set_tests_properties(overlay_core PROPERTIES
     PASS_REGULAR_EXPRESSION "overlay tests: [0-9]+ passed, 0 failed")
+
+  # The Local VS select's logic only: no ImGui, no GPU, no game.
+  add_executable(tox2_local_vs_tests runtime/tests/local_vs_test.cpp runtime/src/overlay/local_vs_model.cpp)
+  target_compile_options(tox2_local_vs_tests PRIVATE ${TOX2_ARCH_FLAGS} -Wall -Wextra)
+  target_include_directories(tox2_local_vs_tests PRIVATE ${CMAKE_SOURCE_DIR}/runtime/src)
+  add_test(NAME local_vs COMMAND tox2_local_vs_tests)
+  set_tests_properties(local_vs PROPERTIES PASS_REGULAR_EXPRESSION "local vs tests: [0-9]+ passed, 0 failed")
 
   # Fallback font of the save dialog, copied next to the executables.
   tox2_ui_fonts_add()

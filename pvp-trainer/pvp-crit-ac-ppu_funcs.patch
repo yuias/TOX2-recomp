@@ -1,0 +1,13 @@
+diff --git "a/D:\\tox2-pvp\\backups\\generated-before-crit-ac-20261216-084131\\ppu_funcs.h" "b/generated\\ppu\\ppu_funcs.h"
+index a7ba9a8..f76474d 100644
+--- "a/D:\\tox2-pvp\\backups\\generated-before-crit-ac-20261216-084131\\ppu_funcs.h"
++++ "b/generated\\ppu\\ppu_funcs.h"
+@@ -29387,6 +29387,8 @@ __declspec(selectany) volatile uint8_t tox2_pvp_site_seen[TOX2_PVP_SITES] = {0};
+ __declspec(selectany) void (*volatile tox2_pvp_site_cb)(uint32_t site, uint32_t fn) = 0;
+ // Nonzero: the guard routine (fn_0005d2dc) gives no AC bonus (PvP rule; the runtime sets it during 1v1).
+ __declspec(selectany) volatile uint32_t tox2_pvp_guard_ac_off = 0;
++// Nonzero: critical-hit AC bonuses (type 1 in fn_00249bb8) are not held to 3; the cap of bonuses below max AC stays.
++__declspec(selectany) volatile uint32_t tox2_pvp_crit_ac_uncapped = 0;
+ static inline uint64_t tox2PvpSide(uint8_t* base, uint64_t reg, uint32_t site, uint32_t fn) {
+     const uint32_t actor = (uint32_t)reg;
+     const uint32_t value = tox2Read32(base, actor + 0x34u);

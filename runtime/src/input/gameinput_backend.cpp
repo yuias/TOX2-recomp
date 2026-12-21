@@ -173,6 +173,7 @@ public:
         result.left_y = state.leftThumbstickY;
         result.right_x = state.rightThumbstickX;
         result.right_y = state.rightThumbstickY;
+        result.touchpad = touchpadPressed(id, device.Get());
         return result;
     }
 
@@ -225,6 +226,31 @@ private:
         GamepadDeviceInfo info;
         ComPtr<IGameInputDevice> device;
     };
+
+    // Sony's HID report lists the buttons as Square, Cross, Circle, Triangle, L1, R1, L2, R2, Share/Create,
+    // Options, L3, R3, PS, touchpad click (DualShock 4 and DualSense alike), so the click is raw button 13.
+    static constexpr std::uint16_t kSonyVendorId = 0x054c;
+    static constexpr std::uint32_t kSonyTouchpadButton = 13;
+
+    bool touchpadPressed(std::uint64_t id, IGameInputDevice* device) {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            const auto it = std::ranges::find_if(table_, [&](const Entry& e) { return e.info.id == id; });
+            if (it == table_.end() || it->info.vendor_id != kSonyVendorId ||
+                (it->info.kinds & kGamepadKindController) == 0) {
+                return false;
+            }
+        }
+        ComPtr<IGameInputReading> reading;
+        if (FAILED(game_input_->GetCurrentReading(GameInputKindController, device, reading.GetAddressOf()))) {
+            return false;
+        }
+        const std::uint32_t count = reading->GetControllerButtonCount();
+        if (count <= kSonyTouchpadButton) return false;
+        bool pressed[32] = {};
+        reading->GetControllerButtonState(std::min<std::uint32_t>(count, 32), pressed);
+        return pressed[kSonyTouchpadButton];
+    }
 
     // Runs on a GameInput thread. `device` is only valid during the call, so the table takes a reference.
     static void CALLBACK onDevice(GameInputCallbackToken, void* context, IGameInputDevice* device, std::uint64_t,

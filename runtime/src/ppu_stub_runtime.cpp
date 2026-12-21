@@ -111,6 +111,42 @@ void tox2Yield(Tox2PpuContext* ctx, uint8_t* base) {
     ctx->preempt_budget = kTox2PreemptBudget;
 }
 
+void tox2PadReadHook(Tox2PpuContext* ctx, uint8_t* base, uint32_t addr) {
+    (void)ctx;
+    (void)base;
+    (void)addr;
+}
+
+void tox2ActorWatchHook(Tox2PpuContext* ctx, uint8_t* base, uint32_t addr) {
+    (void)ctx;
+    (void)base;
+    (void)addr;
+}
+
+const uint32_t* tox2_function_trace_bits = NULL;
+
+void tox2FunctionTraceHook(Tox2PpuContext* ctx, uint8_t* base, uint32_t addr) {
+    (void)ctx;
+    (void)base;
+    (void)addr;
+}
+
+void tox2StageNameHook(Tox2PpuContext* ctx, uint8_t* base, uint32_t addr) {
+    (void)ctx;
+    (void)base;
+    (void)addr;
+}
+
+void tox2HitRollHook(Tox2PpuContext* ctx, uint8_t* base) {
+    (void)ctx;
+    (void)base;
+}
+
+void tox2HitEffectsHook(Tox2PpuContext* ctx, uint8_t* base) {
+    (void)ctx;
+    (void)base;
+}
+
 void tox2Unhandled(Tox2PpuContext* ctx, uint8_t* base, uint32_t site, uint32_t word) {
     (void)ctx;
     (void)base;
