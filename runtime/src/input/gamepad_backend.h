@@ -44,6 +44,9 @@ struct GamepadReading {
     GamepadButtons buttons = 0;
     float left_trigger = 0.0f, right_trigger = 0.0f;
     float left_x = 0.0f, left_y = 0.0f, right_x = 0.0f, right_y = 0.0f;
+    // The touchpad click of a DualShock 4 or DualSense; the gamepad state has no such button, so the
+    // backend reads it from the raw controller reading. False for every other pad.
+    bool touchpad = false;
     bool operator==(const GamepadReading&) const = default;
 };
 

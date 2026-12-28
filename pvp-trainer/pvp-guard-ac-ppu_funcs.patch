@@ -1,0 +1,13 @@
+diff --git "a/backups\\generated-before-guard-ac-20261216-083625\\ppu_funcs.h" "b/generated\\ppu\\ppu_funcs.h"
+index 1350731..a7ba9a8 100644
+--- "a/backups\\generated-before-guard-ac-20261216-083625\\ppu_funcs.h"
++++ "b/generated\\ppu\\ppu_funcs.h"
+@@ -29385,6 +29385,8 @@ __declspec(selectany) volatile uint32_t tox2_pvp_pad_actors[4] = {0};
+ __declspec(selectany) volatile uint8_t tox2_pvp_site_override[TOX2_PVP_SITES] = {0};
+ __declspec(selectany) volatile uint8_t tox2_pvp_site_seen[TOX2_PVP_SITES] = {0};
+ __declspec(selectany) void (*volatile tox2_pvp_site_cb)(uint32_t site, uint32_t fn) = 0;
++// Nonzero: the guard routine (fn_0005d2dc) gives no AC bonus (PvP rule; the runtime sets it during 1v1).
++__declspec(selectany) volatile uint32_t tox2_pvp_guard_ac_off = 0;
+ static inline uint64_t tox2PvpSide(uint8_t* base, uint64_t reg, uint32_t site, uint32_t fn) {
+     const uint32_t actor = (uint32_t)reg;
+     const uint32_t value = tox2Read32(base, actor + 0x34u);

@@ -47,6 +47,7 @@ struct GameOptions {
             pad_script, audio_dump, dump_frames, shader_cache, ui_font;
     std::optional<LogLevel> log_level;  // applied by applyGameOptions
     std::string dialog_answer;          // validated; applied by applyGameOptions
+    std::string mode;                   // validated: vanilla|versus; empty asks at start (game_main)
     std::string pad;                    // settled: none|neutral|keyboard|gamepad|keyboard+gamepad
     std::string audio;                  // settled: none|kHostAudioOutput
     // --save-dialog as given; unset when absent, because the default depends on the window and the pad, which
@@ -54,8 +55,8 @@ struct GameOptions {
     std::optional<SaveDialogMode> save_dialog;
     PadScript pad_script_data;
     unsigned seconds = 0;
-    bool strict = false, quiet_hle = false, load_only = false, pad_probe = false, vk_validation = false,
-         no_window = false, lwmutex_watch = false;
+    bool strict = false, quiet_hle = false, load_only = false, pad_probe = false, multi_pad = false,
+         hostile_jude = false, vk_validation = false, no_window = false, lwmutex_watch = false;
     bool render_vulkan = false;  // settled
     bool window = false;         // settled
     RsxFlipLimit frame_limit = RsxFlipLimit::Vsync;

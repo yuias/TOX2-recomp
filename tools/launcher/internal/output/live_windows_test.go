@@ -52,7 +52,7 @@ func TestLivePlaceScratchBuild(t *testing.T) {
 	p := ui.NewConsoleProgress(os.Stdout)
 	src := filepath.Join(work, "src")
 	for round := 1; round <= 2; round++ {
-		warnings, err := Place(src, gameDir, hddDir, msvc.CRTDLLs, p)
+		warnings, err := Place(src, gameDir, "", hddDir, msvc.CRTDLLs, p)
 		if err != nil {
 			t.Fatalf("round %d: %v", round, err)
 		}

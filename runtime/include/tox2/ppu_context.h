@@ -147,6 +147,14 @@ void tox2HleCall(Tox2PpuContext* ctx, uint8_t* base, uint32_t import_index);
 void tox2HleCallImport(Tox2PpuContext* ctx, uint8_t* base, const Tox2ImportInfo* import);
 void tox2Syscall(Tox2PpuContext* ctx, uint8_t* base, uint32_t site);  // number read from r11
 void tox2Yield(Tox2PpuContext* ctx, uint8_t* base);
+void tox2PadReadHook(Tox2PpuContext* ctx, uint8_t* base, uint32_t addr);
+void tox2ActorWatchHook(Tox2PpuContext* ctx, uint8_t* base, uint32_t addr);
+void tox2StageNameHook(Tox2PpuContext* ctx, uint8_t* base, uint32_t addr);
+void tox2HitRollHook(Tox2PpuContext* ctx, uint8_t* base);
+void tox2HitEffectsHook(Tox2PpuContext* ctx, uint8_t* base);
+void tox2FunctionTraceHook(Tox2PpuContext* ctx, uint8_t* base, uint32_t addr);
+// Research trace (TOX2_TRACE_FUNCTIONS=<addr>,<addr>,...): one bit per 4-byte code address; null while it is off.
+extern const uint32_t* tox2_function_trace_bits;
 [[noreturn]] void tox2Unhandled(Tox2PpuContext* ctx, uint8_t* base, uint32_t site, uint32_t word);
 [[noreturn]] void tox2Trap(Tox2PpuContext* ctx, uint8_t* base, uint32_t site);
 uint32_t tox2Lwarx(Tox2PpuContext* ctx, uint8_t* base, uint32_t ea);
@@ -309,6 +317,34 @@ TOX2_FORCEINLINE void tox2Loop(Tox2PpuContext* ctx, uint8_t* base) {
 TOX2_FORCEINLINE void tox2Enter(Tox2PpuContext* ctx, uint8_t* base, uint32_t addr) {
     ctx->trace[ctx->trace_pos & (kTox2TraceSize - 1)] = addr;
     ctx->trace_pos++;
+    // Pad probe: only function entries inside the pad module's watched range pay for the call;
+    // the hook itself filters to the entry accessor and the entry field accessors.
+    if (addr - 0x007b1f68u < 0x2ec8u) {
+        tox2PadReadHook(ctx, base, addr);
+    }
+    // Actor watch: the per-actor frame update is a single function, so an exact address
+    // match is enough. (The tick above it carries no entry macro in its generated body,
+    // so it can never reach a hook.)
+    if (addr == 0x00092280u) {
+        tox2ActorWatchHook(ctx, base, addr);
+    }
+    // Stage names: the game's snprintf stub, which builds the battle arena name (BTL_%03d) and map names.
+    if (addr == 0x009b4408u) {
+        tox2StageNameHook(ctx, base, addr);
+    }
+    // Hit effects: the game's random range function, called from the hit code's effect roll (return 0x88190).
+    if (addr == 0x009b47d8u && ctx->lr == 0x00088190u) {
+        tox2HitRollHook(ctx, base);
+    }
+    // Hit effects of one hit (r3 the actor hit, r4 the hit): marks back hits for the Versus damage rule.
+    if (addr == 0x00087d04u) {
+        tox2HitEffectsHook(ctx, base);
+    }
+    // Research trace of chosen functions (TOX2_TRACE_FUNCTIONS); one load and a branch while it is off.
+    if (tox2_function_trace_bits != NULL && addr < 0x01000000u &&
+        (tox2_function_trace_bits[addr >> 7] >> ((addr >> 2) & 31u) & 1u)) {
+        tox2FunctionTraceHook(ctx, base, addr);
+    }
     tox2Loop(ctx, base);
 }
 

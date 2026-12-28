@@ -61,12 +61,12 @@ jobs:
           fi
           ldflags="-X main.version=$version -X main.sourceCommit=$SOURCE_COMMIT -X main.sourceRepo=$SOURCE_REPO"
           mkdir -p ../../dist
-          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$ldflags" -o ../../dist/tox2-launcher.exe .
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "$ldflags" -o ../../dist/tox2-pvp-launcher.exe .
           # The macOS flow is not implemented yet: build it to keep it compiling, but do not release it.
           GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -ldflags "$ldflags" -o "$RUNNER_TEMP/tox2-launcher-darwin-arm64" .
           cp THIRD_PARTY_NOTICES.txt ../../dist/
           cd ../../dist
-          sha256sum tox2-launcher.exe THIRD_PARTY_NOTICES.txt > SHA256SUMS.txt
+          sha256sum tox2-pvp-launcher.exe THIRD_PARTY_NOTICES.txt > SHA256SUMS.txt
       - uses: actions/upload-artifact@v7
         with:
           name: launcher
@@ -92,5 +92,5 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release create "$TAG" --title "$TAG" --verify-tag \
-            --notes "Launcher build of commit ${GITHUB_SHA}. Verify the files with SHA256SUMS.txt." \
-            tox2-launcher.exe THIRD_PARTY_NOTICES.txt SHA256SUMS.txt
+            --notes "Xillia 2 Versus launcher, build of commit ${GITHUB_SHA}. It builds the game with Versus from your own copy of the game. Verify the files with SHA256SUMS.txt." \
+            tox2-pvp-launcher.exe THIRD_PARTY_NOTICES.txt SHA256SUMS.txt

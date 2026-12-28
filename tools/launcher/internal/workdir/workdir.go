@@ -303,32 +303,47 @@ const copyBufferSize = 1 << 20
 // and SHA-256 against t while copying. They are copied, not linked: deleting a
 // link to a read-only file can clear the attribute on the player's original,
 // which this code never changes. A source that does not match the pin gives an
-// error and no file is left in inputs for it.
-func (d Dir) CopyInputs(eboot, pup string, t pins.Target, p ui.Progress) error {
+// error and no file is left in inputs for it. eboot opens EBOOT.BIN and gives
+// its size, because it can come from a disc folder or from inside a disc image.
+func (d Dir) CopyInputs(eboot func() (io.ReadCloser, int64, error), pup string, t pins.Target, p ui.Progress) error {
 	if err := os.MkdirAll(d.Inputs(), 0o777); err != nil {
 		return fmt.Errorf("create inputs directory: %w", err)
 	}
 	if err := copyVerified(eboot, d.inputPath("EBOOT.BIN"), "EBOOT.BIN", t.EbootBin, p); err != nil {
 		return err
 	}
-	return copyVerified(pup, d.inputPath("PS3UPDAT.PUP"), "PS3UPDAT.PUP", t.Pup, p)
+	return copyVerified(OpenFile(pup), d.inputPath("PS3UPDAT.PUP"), "PS3UPDAT.PUP", t.Pup, p)
 }
 
-func copyVerified(src, dest, name string, pin pins.FilePin, p ui.Progress) (err error) {
-	in, err := os.Open(src)
+// OpenFile is the opener of CopyInputs for a file on disk.
+func OpenFile(path string) func() (io.ReadCloser, int64, error) {
+	return func() (io.ReadCloser, int64, error) {
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, 0, err
+		}
+		info, err := f.Stat()
+		if err != nil {
+			f.Close()
+			return nil, 0, err
+		}
+		return f, info.Size(), nil
+	}
+}
+
+func copyVerified(open func() (io.ReadCloser, int64, error), dest, name string, pin pins.FilePin,
+	p ui.Progress,
+) (err error) {
+	in, size, err := open()
 	if err != nil {
 		return fmt.Errorf("copy %s: %w", name, err)
 	}
 	defer in.Close()
-	info, err := in.Stat()
-	if err != nil {
-		return fmt.Errorf("copy %s: %w", name, err)
-	}
-	if info.Size() != pin.Size {
+	if size != pin.Size {
 		// An earlier copy must not stay behind to be used by mistake.
 		os.Remove(dest)
 		return fmt.Errorf("%s changed after it was checked: its size is %d bytes, expected %d",
-			name, info.Size(), pin.Size)
+			name, size, pin.Size)
 	}
 
 	part := dest + ".part"

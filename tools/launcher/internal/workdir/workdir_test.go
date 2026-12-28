@@ -368,7 +368,7 @@ func TestCopyInputsCopiesAndVerifies(t *testing.T) {
 	pup, pupPin := inputFixture(t, src, "PS3UPDAT.PUP")
 	d := Dir{Root: filepath.Join(t.TempDir(), "w")}
 	target := pins.Target{EbootBin: ebootPin, Pup: pupPin}
-	if err := d.CopyInputs(eboot, pup, target, nullProgress{}); err != nil {
+	if err := d.CopyInputs(OpenFile(eboot), pup, target, nullProgress{}); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"EBOOT.BIN", "PS3UPDAT.PUP"} {
@@ -391,7 +391,7 @@ func TestCopyInputsHashChecked(t *testing.T) {
 	target := pins.Target{EbootBin: pin, Pup: pupPin}
 
 	// A good copy exists first, so the test also shows that a stale target is removed.
-	if err := d.CopyInputs(eboot, pup, target, nullProgress{}); err != nil {
+	if err := d.CopyInputs(OpenFile(eboot), pup, target, nullProgress{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -400,7 +400,7 @@ func TestCopyInputsHashChecked(t *testing.T) {
 	if err := os.WriteFile(eboot, data, 0o666); err != nil {
 		t.Fatal(err)
 	}
-	err := d.CopyInputs(eboot, pup, target, nullProgress{})
+	err := d.CopyInputs(OpenFile(eboot), pup, target, nullProgress{})
 	if err == nil {
 		t.Fatal("a corrupted source was accepted")
 	}
@@ -414,7 +414,7 @@ func TestCopyInputsHashChecked(t *testing.T) {
 	if err := os.WriteFile(eboot, data[:len(data)-1], 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.CopyInputs(eboot, pup, target, nullProgress{}); err == nil {
+	if err := d.CopyInputs(OpenFile(eboot), pup, target, nullProgress{}); err == nil {
 		t.Error("a truncated source was accepted")
 	}
 }
@@ -433,7 +433,7 @@ func TestCopyInputsLeavesSourceAttributes(t *testing.T) {
 	if err := d.Prepare(); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.CopyInputs(eboot, pup, pins.Target{EbootBin: ebootPin, Pup: pupPin}, nullProgress{}); err != nil {
+	if err := d.CopyInputs(OpenFile(eboot), pup, pins.Target{EbootBin: ebootPin, Pup: pupPin}, nullProgress{}); err != nil {
 		t.Fatal(err)
 	}
 	// Deleting the copies must not touch the originals' attributes.

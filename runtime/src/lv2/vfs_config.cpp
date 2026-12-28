@@ -17,6 +17,8 @@
 
 #include <yyjson.h>
 
+#include "core/host_file.h"
+
 namespace tox2 {
 namespace {
 
@@ -438,12 +440,14 @@ std::expected<VfsLayout, std::string> composeVfsLayout(const VfsConfigFile* conf
     // PS3_GAME/USRDIR still starts); one spelled out in "mounts" must exist.
     const auto bdvd = std::ranges::find(layout.mounts, "dev_bdvd", &VfsMount::name);
     for (const VfsMount& mount : layout.mounts) {
-        const stdfs::file_status status = stdfs::status(mount.host, ec);
+        // host::pathKind sees a mounted disc image as a directory.
+        const host::PathKind kind = host::pathKind(mount.host);
+        const bool exists = kind != host::PathKind::Missing;
         const bool derived_app_home = mount.name == "app_home" && bdvd != layout.mounts.end() &&
                                       mount.host == bdvd->host / "PS3_GAME" / "USRDIR";
-        if (stdfs::exists(status) ? !stdfs::is_directory(status) : mount.read_only && !derived_app_home) {
+        if (exists ? kind != host::PathKind::Directory : mount.read_only && !derived_app_home) {
             return fail("/{}: host directory {} {}", mount.name, mount.host.string(),
-                        stdfs::exists(status) ? "is not a directory" : "does not exist");
+                        exists ? "is not a directory" : "does not exist");
         }
     }
     for (size_t i = 0; i < layout.mounts.size(); i++) {

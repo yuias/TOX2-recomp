@@ -25,6 +25,66 @@ type Problem struct {
 	Message string
 }
 
+// Disc is the game the player selected: the decrypted disc folder or a
+// decrypted disc image.
+type Disc struct {
+	// Path is the folder that contains PS3_GAME, or the .iso file.
+	Path string
+	// Root is the folder the game is placed in, as <Root>/tox2-pvp: Path for a
+	// folder, the folder of the .iso for an image.
+	Root string
+	// Image is true for a disc image.
+	Image bool
+	// Open returns a file of the disc by its slash path below the disc root
+	// ("PS3_GAME/PARAM.SFO") and its size. A missing file is an error that
+	// wraps fs.ErrNotExist.
+	Open func(rel string) (io.ReadCloser, int64, error)
+	// OpenAt is Open for random access.
+	OpenAt func(rel string) (ReadAtCloser, int64, error)
+}
+
+// ReadAtCloser is a file of a disc opened for random access.
+type ReadAtCloser interface {
+	io.ReaderAt
+	io.Closer
+}
+
+// FolderDisc is the disc folder at path.
+func FolderDisc(path string) Disc {
+	return Disc{Path: path, Root: path,
+		Open: func(rel string) (io.ReadCloser, int64, error) {
+			return openFile(filepath.Join(path, filepath.FromSlash(rel)))
+		},
+		OpenAt: func(rel string) (ReadAtCloser, int64, error) {
+			return openFile(filepath.Join(path, filepath.FromSlash(rel)))
+		},
+	}
+}
+
+// errIsFolder is the error openFile returns for a folder.
+var errIsFolder = errors.New("it is a folder, not a file")
+
+// openFile opens a regular file and returns its size.
+func openFile(path string) (*os.File, int64, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, 0, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, 0, err
+	}
+	if info.IsDir() {
+		f.Close()
+		return nil, 0, errIsFolder
+	}
+	return f, info.Size(), nil
+}
+
+// FilePath is the path to show the player for a file of the disc.
+func (d Disc) FilePath(rel string) string { return filepath.Join(d.Path, filepath.FromSlash(rel)) }
+
 // maxSFOSize bounds the PARAM.SFO read; real files are about a kilobyte.
 const maxSFOSize = 1 << 20
 
@@ -36,30 +96,31 @@ const copyBufferSize = 1 << 20
 // not stop at the first problem, so the player sees everything to fix at once.
 // hddDir is the save data directory the placed game will use; the game
 // directory must not contain it. Hashing the 200 MB PUP reports through p.
-func Check(gameDir, pup, hddDir string, t pins.Target, p ui.Progress) []Problem {
+func Check(disc Disc, pup, hddDir string, t pins.Target, p ui.Progress) []Problem {
 	var problems []Problem
 	add := func(path, format string, args ...any) {
 		problems = append(problems, Problem{Path: path, Message: fmt.Sprintf(format, args...)})
 	}
 
-	if info, err := os.Stat(gameDir); err != nil || !info.IsDir() {
-		add(gameDir, "The disc folder does not exist or is not a folder.")
+	gameDir := disc.Root
+	if info, err := os.Stat(disc.Path); err != nil || (!disc.Image && !info.IsDir()) {
+		add(disc.Path, "The disc folder does not exist or is not a folder.")
 	} else {
-		sfoPath := filepath.Join(gameDir, "PS3_GAME", "PARAM.SFO")
-		if msg := checkTitleID(sfoPath, t.TitleID); msg != "" {
-			add(sfoPath, "%s", msg)
+		const sfoRel = "PS3_GAME/PARAM.SFO"
+		if msg := checkTitleID(disc, sfoRel, t.TitleID); msg != "" {
+			add(disc.FilePath(sfoRel), "%s", msg)
 		}
 
-		ebootPath := filepath.Join(gameDir, "PS3_GAME", "USRDIR", "EBOOT.BIN")
+		const ebootRel = "PS3_GAME/USRDIR/EBOOT.BIN"
 		notDisc := fmt.Sprintf("EBOOT.BIN is not the %s disc executable (it may be a game update)", t.TitleID)
-		if msg := checkFile(ebootPath, "EBOOT.BIN", notDisc, t.EbootBin, p); msg != "" {
-			add(ebootPath, "%s", msg)
+		if msg := checkOpened(disc.Open, ebootRel, "EBOOT.BIN", notDisc, t.EbootBin, p); msg != "" {
+			add(disc.FilePath(ebootRel), "%s", msg)
 		}
 
 		if msg := checkWritable(gameDir); msg != "" {
 			add(gameDir, "%s", msg)
 		}
-		exePath := filepath.Join(gameDir, "tox2", "bin", "tox2_game.exe")
+		exePath := filepath.Join(gameDir, "tox2-pvp", "bin", "tox2_game.exe")
 		if msg := checkNotRunning(exePath); msg != "" {
 			add(exePath, "%s", msg)
 		}
@@ -81,10 +142,10 @@ func Check(gameDir, pup, hddDir string, t pins.Target, p ui.Progress) []Problem 
 	return problems
 }
 
-// checkTitleID returns an empty string when path is a PARAM.SFO of the target
-// title.
-func checkTitleID(path, want string) string {
-	f, err := os.Open(path)
+// checkTitleID returns an empty string when the disc's PARAM.SFO is one of the
+// target title.
+func checkTitleID(disc Disc, rel, want string) string {
+	f, _, err := disc.Open(rel)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "PARAM.SFO was not found in PS3_GAME. Select the decrypted disc folder, the one that contains PS3_GAME."
 	}
@@ -116,22 +177,26 @@ func checkTitleID(path, want string) string {
 // mismatch is reported without reading the file. It returns an empty string on
 // a match and mismatch when the file is not the pinned one.
 func checkFile(path, name, mismatch string, pin pins.FilePin, p ui.Progress) string {
-	f, err := os.Open(path)
+	open := func(string) (io.ReadCloser, int64, error) { return openFile(path) }
+	return checkOpened(open, "", name, mismatch, pin, p)
+}
+
+// checkOpened is checkFile for the file open returns for rel.
+func checkOpened(open func(rel string) (io.ReadCloser, int64, error), rel, name, mismatch string, pin pins.FilePin,
+	p ui.Progress,
+) string {
+	f, size, err := open(rel)
 	if errors.Is(err, fs.ErrNotExist) {
 		return fmt.Sprintf("%s was not found.", name)
+	}
+	if errors.Is(err, errIsFolder) {
+		return fmt.Sprintf("%s is a folder, not a file.", name)
 	}
 	if err != nil {
 		return fmt.Sprintf("%s cannot be opened: %v.", name, err)
 	}
 	defer f.Close()
-	info, err := f.Stat()
-	if err != nil {
-		return fmt.Sprintf("%s cannot be read: %v.", name, err)
-	}
-	if info.IsDir() {
-		return fmt.Sprintf("%s is a folder, not a file.", name)
-	}
-	if info.Size() != pin.Size {
+	if size != pin.Size {
 		return mismatch
 	}
 
@@ -167,19 +232,19 @@ func (w *hashProgress) Write(b []byte) (int, error) {
 }
 
 // checkWritable creates and removes a temporary file where the launcher will
-// write: <gameDir>/tox2 when it exists, else gameDir itself. The read-only
+// write: <gameDir>/tox2-pvp when it exists, else gameDir itself. The read-only
 // attribute of a directory does not block file creation, so only an actual
 // create and delete detects a folder the player cannot write. It returns an
 // empty string on success.
 func checkWritable(gameDir string) string {
 	dir := gameDir
-	if info, err := os.Stat(filepath.Join(gameDir, "tox2")); err == nil && info.IsDir() {
-		dir = filepath.Join(gameDir, "tox2")
+	if info, err := os.Stat(filepath.Join(gameDir, "tox2-pvp")); err == nil && info.IsDir() {
+		dir = filepath.Join(gameDir, "tox2-pvp")
 	}
 	f, err := os.CreateTemp(dir, ".tox2-write-test-*")
 	if err != nil {
-		return fmt.Sprintf("The launcher cannot write to %s (%v). The game is placed in a tox2 folder inside the "+
-			"disc folder, so that folder must be writable.", dir, err)
+		return fmt.Sprintf("The launcher cannot write to %s (%v). The game is placed in a tox2-pvp folder in the "+
+			"folder of the disc folder or disc image, so that folder must be writable.", dir, err)
 	}
 	name := f.Name()
 	f.Close()

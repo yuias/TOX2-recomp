@@ -168,6 +168,8 @@ bool addStopHook(StopHookFn fn) {
 
 void setFatalContext(const Tox2PpuContext* ctx) { t_fatal_context = ctx; }
 
+const Tox2PpuContext* fatalContext() { return t_fatal_context; }
+
 void setFatalDump(FatalDumpFn fn, const void* subject) {
     t_fatal_dump = fn;
     t_fatal_subject = subject;

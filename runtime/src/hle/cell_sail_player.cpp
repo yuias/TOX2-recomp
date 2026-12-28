@@ -49,7 +49,6 @@
 #include <exception>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -60,6 +59,7 @@
 
 #include "core/census.h"
 #include "core/guest_memory.h"
+#include "core/host_file.h"
 #include "core/log.h"
 #include "core/threads.h"
 #include "tox2/ppu_context.h"
@@ -446,16 +446,14 @@ HeaderRead readPamfHeader(const std::string& guest_path) {
             return result;
         }
         result.host_path = *host;
-        std::ifstream in(*host, std::ios::binary);
-        if (!in) {
+        // Through host::File, so a movie inside a mounted disc image reads too.
+        const auto header = host::readFileRange(*host, 0, kPamfHeaderReadSize);
+        if (!header) {
             result.error_code = sail::kErrorInvalidFd;
             result.error = "the file cannot be opened";
             return result;
         }
-        std::vector<std::uint8_t> header(kPamfHeaderReadSize);
-        in.read(reinterpret_cast<char*>(header.data()), static_cast<std::streamsize>(header.size()));
-        const auto got = static_cast<std::size_t>(std::max<std::streamsize>(in.gcount(), 0));
-        auto parsed = parsePamfHeader(std::span<const std::uint8_t>(header).first(got));
+        auto parsed = parsePamfHeader(std::span<const std::uint8_t>(*header));
         if (!parsed) {
             result.error_code = sail::kErrorUnsupportedStream;
             result.error = parsed.error();

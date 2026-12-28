@@ -16,4 +16,6 @@ func bindPlatform(s *steps) {
 	s.provisionVulkan = toolchain.ProvisionVulkan
 	s.xwinLicenseURL = toolchain.XwinLicenseURL
 	s.elevated = func() bool { return windows.GetCurrentProcessToken().IsElevated() }
+	s.shortcut = makeShortcut
+	s.startGame = startGame
 }

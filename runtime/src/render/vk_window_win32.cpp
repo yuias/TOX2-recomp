@@ -8,6 +8,8 @@
 
 #include "render/vk_window.h"
 
+#include "core/game_mode.h"
+
 // Not through volk's platform switch: volk is built without VK_USE_PLATFORM_WIN32_KHR, so the surface
 // entry point is fetched by name below. The header only adds types here (VK_NO_PROTOTYPES).
 #include <vulkan/vulkan_win32.h>
@@ -24,6 +26,7 @@ namespace {
 
 constexpr wchar_t kWindowClass[] = L"Tox2GameWindow";
 constexpr wchar_t kWindowTitle[] = L"Tales of Xillia 2";
+constexpr wchar_t kVersusWindowTitle[] = L"Tales of Xillia 2 Versus";
 constexpr DWORD kWindowedStyle = WS_OVERLAPPEDWINDOW;
 
 }  // namespace
@@ -128,8 +131,10 @@ private:
         const ClientSize wanted = presetClientSize(static_cast<WindowSizePreset>(preset_.load()));
         RECT frame = {0, 0, static_cast<LONG>(wanted.width), static_cast<LONG>(wanted.height)};
         AdjustWindowRectExForDpi(&frame, kWindowedStyle, FALSE, 0, GetDpiForSystem());
-        hwnd_ = CreateWindowExW(0, kWindowClass, kWindowTitle, kWindowedStyle, CW_USEDEFAULT, CW_USEDEFAULT,
-                                frame.right - frame.left, frame.bottom - frame.top, nullptr, nullptr, instance, this);
+        versus_title_ = versusMode();
+        hwnd_ = CreateWindowExW(0, kWindowClass, versus_title_ ? kVersusWindowTitle : kWindowTitle, kWindowedStyle,
+                                CW_USEDEFAULT, CW_USEDEFAULT, frame.right - frame.left, frame.bottom - frame.top,
+                                nullptr, nullptr, instance, this);
         if (hwnd_ == nullptr) {
             ready_.set_value(std::format("CreateWindowExW failed ({})", GetLastError()));
             UnregisterClassW(kWindowClass, instance);
@@ -170,6 +175,11 @@ private:
         }
         Impl* self = reinterpret_cast<Impl*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
         if (self == nullptr) return DefWindowProcW(hwnd, message, wparam, lparam);
+        // The mode can be chosen on the start screen after the window exists; the title follows on the next message.
+        if (const bool versus = versusMode(); versus != self->versus_title_) {
+            self->versus_title_ = versus;
+            SetWindowTextW(hwnd, versus ? kVersusWindowTitle : kWindowTitle);
+        }
         if (isFullscreenToggle(message, wparam, lparam)) {
             self->toggleFullscreen();
             return 0;
@@ -380,6 +390,7 @@ private:
     std::function<void(bool)> on_fullscreen_changed_;
     bool start_fullscreen_;
     HWND hwnd_ = nullptr;
+    bool versus_title_ = false;  // window thread: the title shows the Versus name
     std::thread thread_;
     std::promise<std::string> ready_;  // empty string: the window exists
     std::atomic<bool> closing_{false};

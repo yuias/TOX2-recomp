@@ -1,0 +1,22 @@
+diff --git "a/backups\\generated-before-guard-ac-20261216-083625\\ppu_chunk_006.c" "b/generated\\ppu\\ppu_chunk_006.c"
+index 3656f0f..92701ee 100644
+--- "a/backups\\generated-before-guard-ac-20261216-083625\\ppu_chunk_006.c"
++++ "b/generated\\ppu\\ppu_chunk_006.c"
+@@ -4012,7 +4012,7 @@ L_0005d440:
+     ctx->gpr[3] = ctx->gpr[31] | ctx->gpr[31];
+     ctx->gpr[4] = 0x0000000000000002ull;
+     ctx->gpr[5] = 0x0000000000000001ull;
+-    TOX2_CALL(fn_0005d1c4, 0x0005d4a4u);
++    if (!tox2_pvp_guard_ac_off) { TOX2_CALL(fn_0005d1c4, 0x0005d4a4u); }
+     { TOX2_LOOP(0x0005d4a4u); goto L_0005d3ac; }
+ L_0005d4a8:
+     ctx->gpr[4] = 0x0000000000000000ull;
+@@ -4037,7 +4037,7 @@ L_0005d4a8:
+     ctx->gpr[3] = ctx->gpr[31] | ctx->gpr[31];
+     ctx->gpr[4] = 0x0000000000000002ull;
+     ctx->gpr[5] = 0x0000000000000001ull;
+-    TOX2_CALL(fn_0005d1c4, 0x0005d50cu);
++    if (!tox2_pvp_guard_ac_off) { TOX2_CALL(fn_0005d1c4, 0x0005d50cu); }
+     { TOX2_LOOP(0x0005d50cu); goto L_0005d390; }
+ }
+ 

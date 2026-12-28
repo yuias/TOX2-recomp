@@ -35,6 +35,7 @@ const (
 	stepEmitEboot          = "emit-eboot"
 	stepEmitLibsre         = "emit-libsre"
 	stepEmitSPU            = "emit-spu"
+	stepPvp                = "pvp-instrument"
 	stepConfigureGenerated = "configure-generated"
 	stepGame               = "game"
 )
@@ -53,6 +54,7 @@ var steps = map[string]stepInfo{
 	stepEmitEboot:  {"Translating the game's PPU code", []string{"generated/ppu/ppu_chunk_000.c"}},
 	stepEmitLibsre: {"Translating the PPU code of libsre", []string{"generated/ppu/libsre/libsre_ppu_funcs.h"}},
 	stepEmitSPU:    {"Translating the SPU code", []string{"generated/ppu/spu/spu_sources.cmake"}},
+	stepPvp:        {"Preparing the translated code for PvP", []string{"pvp-sites.tsv"}},
 	// The first configure step already created build.ninja; the marker alone
 	// says whether this one ran.
 	stepConfigureGenerated: {"Configuring the build with the translated code", nil},
@@ -104,6 +106,8 @@ func Plan(c Config) []Command {
 			"--symbol-prefix", "libsre", "--chunks", "4", "--out", "generated/ppu/libsre", "--max-unhandled", "0")},
 		{stepEmitSPU, py("spu-emit", "--eboot", "generated/inputs/EBOOT.elf", "--libsre", "generated/inputs/libsre.reloc.elf",
 			"--out", "generated/ppu/spu", "--max-unhandled", "0")},
+		// PvP: routes the game's reads of an actor's side through the runtime (tools/pvp/pvp_instrument.py).
+		{stepPvp, []string{c.Tools.Python, "-B", "tools/pvp/pvp_instrument.py", "--if-needed"}},
 		{stepConfigureGenerated, []string{c.Tools.CMake, "--preset", "release",
 			"-DTOX2_PPU_GENERATED_DIR=" + slash(filepath.Join(c.Src, "generated", "ppu"))}},
 		{stepGame, []string{c.Tools.CMake, "--build", "--preset", "release", "--target", "tox2_game", "--", "-j", strconv.Itoa(jobs)}},

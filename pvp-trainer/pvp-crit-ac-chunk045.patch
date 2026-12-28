@@ -1,0 +1,13 @@
+diff --git "a/D:\\tox2-pvp\\backups\\generated-before-crit-ac-20261216-084131\\ppu_chunk_045.c" "b/generated\\ppu\\ppu_chunk_045.c"
+index 321a5e7..a2d792a 100644
+--- "a/D:\\tox2-pvp\\backups\\generated-before-crit-ac-20261216-084131\\ppu_chunk_045.c"
++++ "b/generated\\ppu\\ppu_chunk_045.c"
+@@ -7558,7 +7558,7 @@ L_00249c60:
+     ctx->gpr[7] = ctx->gpr[7] + ctx->gpr[4];
+     if (!ctx->cr[26]) { TOX2_LOOP(0x00249d4cu); goto L_00249c60; }
+ L_00249d50:
+-    tox2CmpS(ctx, 0, (int32_t)ctx->gpr[7], 2);
++    tox2CmpS(ctx, 0, (int32_t)ctx->gpr[7], (tox2_pvp_crit_ac_uncapped && (int32_t)ctx->gpr[30] == 1) ? 0x7fffffff : 2);
+     if (ctx->cr[1]) goto L_00249dd4;
+ L_00249d58:
+     ctx->gpr[3] = tox2Read32(base, (uint32_t)(ctx->gpr[25] + 0x0000000000000000ull));

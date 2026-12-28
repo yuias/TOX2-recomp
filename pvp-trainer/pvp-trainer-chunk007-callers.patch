@@ -1,0 +1,62 @@
+--- a/generated/ppu/ppu_chunk_007.c
++++ b/generated/ppu/ppu_chunk_007.c
+@@ -2,6 +2,40 @@
+ 
+ #include "ppu_funcs.h"
+ 
++// PvP sandbox (hand-added): the same-team test in fn_00065ffc (sites 271/272) serves both the
++// arte code and the camera/lock-on code, so its overrides are chosen per caller. The caller is the
++// return address the function was entered with; pairs listed as "site@caller" in pvp-pad-sites.txt
++// (loaded by threads.cpp) read 0 (party) for Jude, and each new pair is reported once.
++__declspec(selectany) volatile uint32_t tox2_pvp_pair_site[64] = {0};
++__declspec(selectany) volatile uint32_t tox2_pvp_pair_caller[64] = {0};
++__declspec(selectany) volatile uint32_t tox2_pvp_pair_count = 0;
++__declspec(selectany) void (*volatile tox2_pvp_pair_cb)(uint32_t site, uint32_t caller) = 0;
++static uint32_t tox2_pvp_pair_seen_site[256];
++static uint32_t tox2_pvp_pair_seen_caller[256];
++static uint32_t tox2_pvp_pair_seen_count = 0;
++static uint64_t tox2PvpSideFrom(uint8_t* base, uint64_t reg, uint32_t site, uint32_t caller) {
++    const uint32_t actor = (uint32_t)reg;
++    const uint32_t value = tox2Read32(base, actor + 0x34u);
++    const uint32_t jude = tox2_pvp_pad_actor;
++    if (jude == 0u || actor != jude) return value;
++    uint32_t i;
++    for (i = 0; i < tox2_pvp_pair_seen_count; i++) {
++        if (tox2_pvp_pair_seen_site[i] == site && tox2_pvp_pair_seen_caller[i] == caller) break;
++    }
++    if (i == tox2_pvp_pair_seen_count && i < 256u) {
++        tox2_pvp_pair_seen_site[i] = site;
++        tox2_pvp_pair_seen_caller[i] = caller;
++        tox2_pvp_pair_seen_count = i + 1u;
++        void (*cb)(uint32_t, uint32_t) = tox2_pvp_pair_cb;
++        if (cb) cb(site, caller);
++    }
++    const uint32_t count = tox2_pvp_pair_count;
++    for (i = 0; i < count && i < 64u; i++) {
++        if (tox2_pvp_pair_site[i] == site && tox2_pvp_pair_caller[i] == caller) return 0u;
++    }
++    return value;
++}
++
+ TOX2_PPU_FUNC(fn_000658ac) {
+     TOX2_ENTER(0x000658acu);
+     ctx->gpr[12] = tox2Mfcr(ctx);
+@@ -534,6 +568,7 @@
+ 
+ TOX2_PPU_FUNC(fn_00065ffc) {
+     TOX2_ENTER(0x00065ffcu);
++    const uint32_t pvp_caller = (uint32_t)ctx->lr;
+     {
+         uint64_t t0 = (ctx->gpr[1] + 0xffffffffffffff70ull);
+         tox2Write64(base, (uint32_t)t0, (uint64_t)ctx->gpr[1]);
+@@ -596,8 +631,8 @@
+     ctx->gpr[5] = tox2Rotl32Dup(ctx->gpr[3], 0) & 0x00000000000000ffull;
+     tox2CmpS(ctx, 0, (int32_t)ctx->gpr[5], 0);
+     if (!ctx->cr[2]) goto L_000660f8;
+-    ctx->gpr[7] = tox2PvpSide(base, ctx->gpr[31], 271u, 0x00065ffcu);
+-    ctx->gpr[6] = tox2PvpSide(base, ctx->gpr[30], 272u, 0x00065ffcu);
++    ctx->gpr[7] = tox2PvpSideFrom(base, ctx->gpr[31], 271u, pvp_caller);
++    ctx->gpr[6] = tox2PvpSideFrom(base, ctx->gpr[30], 272u, pvp_caller);
+     tox2CmpS(ctx, 1, (int32_t)ctx->gpr[7], (int32_t)ctx->gpr[6]);
+     if (ctx->cr[6]) goto L_00066164;
+ L_000660f8:

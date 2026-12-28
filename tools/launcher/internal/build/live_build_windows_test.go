@@ -146,7 +146,7 @@ func liveConfig(t *testing.T) (Config, *workdir.State, *os.File, ui.Progress) {
 
 	eboot := liveInput(t, repo, "TOX2_LAUNCHER_LIVE_EBOOT", "TOX2_EBOOT_BIN")
 	pup := liveInput(t, repo, "TOX2_LAUNCHER_LIVE_PUP", "TOX2_PUP")
-	if err := d.CopyInputs(eboot, pup, target, p); err != nil {
+	if err := d.CopyInputs(workdir.OpenFile(eboot), pup, target, p); err != nil {
 		t.Fatal(err)
 	}
 	state, err := d.LoadState(commit, target.EbootBin.SHA256)

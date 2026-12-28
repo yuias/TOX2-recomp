@@ -12,8 +12,11 @@
 namespace tox2 {
 
 GamepadHub::GamepadHub(std::shared_ptr<GamepadBackend> backend, std::shared_ptr<KeyboardPadState> state,
-                       GamepadHubOptions options)
-    : backend_(std::move(backend)), state_(std::move(state)), options_(std::move(options)) {}
+                       GamepadHubOptions options, std::shared_ptr<KeyboardPadState> second_state)
+    : backend_(std::move(backend)),
+      state_(std::move(state)),
+      second_state_(std::move(second_state)),
+      options_(std::move(options)) {}
 
 void GamepadHub::step(KeyboardPadState::Clock::time_point now) {
     const std::uint64_t generation = backend_->deviceGeneration();
@@ -72,6 +75,41 @@ void GamepadHub::refreshDevices() {
     used_ = std::move(used);
     uses_ = std::move(uses);
     state_->setGamepadConnected(!used_.empty());
+    if (multiPad()) updateSlots();
+}
+
+void GamepadHub::updateSlots() {
+    const auto is_used = [&](std::uint64_t id) {
+        return std::ranges::any_of(used_, [&](const Used& device) { return device.id == id; });
+    };
+    // A slot whose device is gone is released before the slot can be reused, so a button held at
+    // unplug does not carry into the next device on that port.
+    for (std::size_t slot = 0; slot < slots_.size(); ++slot) {
+        if (!slots_[slot] || is_used(*slots_[slot])) continue;
+        KeyboardPadState& state = slot == 0 ? *state_ : *second_state_;
+        state.releaseAll(InputSource::Gamepad);
+        state.setAnalog(PadAnalog{});
+        published_buttons_[slot] = 0;
+        published_analog_[slot] = PadAnalog{};
+        slots_[slot].reset();
+    }
+    // Unassigned devices fill empty slots in enumeration order. A device already in a slot is
+    // skipped, so a device is never moved between ports while it stays connected.
+    for (const Used& device : used_) {
+        const bool slotted = std::ranges::any_of(
+                slots_, [&](const std::optional<std::uint64_t>& slot) { return slot && *slot == device.id; });
+        if (slotted) continue;
+        for (std::size_t slot = 0; slot < slots_.size(); ++slot) {
+            if (!slots_[slot]) {
+                slots_[slot] = device.id;
+                break;
+            }
+        }
+    }
+    // Connected follows the slots, not the used list: a port whose slot is empty is disconnected
+    // even while another port's device is still present.
+    state_->setGamepadConnected(slots_[0].has_value());
+    second_state_->setGamepadConnected(slots_[1].has_value());
 }
 
 void GamepadHub::updateFocus(bool foreground) {
@@ -89,40 +127,88 @@ void GamepadHub::updateFocus(bool foreground) {
     // player can no longer let go of.
     state_->releaseAll(InputSource::Gamepad);
     state_->setAnalog(PadAnalog{});
-    published_buttons_ = 0;
-    published_analog_ = PadAnalog{};
+    if (second_state_) {
+        second_state_->releaseAll(InputSource::Gamepad);
+        second_state_->setAnalog(PadAnalog{});
+    }
+    published_buttons_.fill(0);
+    published_analog_.fill(PadAnalog{});
     forwardRumble(true);
     logDebug("tox2: pad: gamepad input paused (background)");
 }
 
 void GamepadHub::publishReadings(KeyboardPadState::Clock::time_point now) {
-    mapped_.clear();  // a member, so the 4 ms loop does not allocate
-    for (const Used& device : used_) {
-        // A device without a reading contributes nothing.
-        if (const std::optional<GamepadReading> reading = backend_->read(device.id)) {
-            mapped_.push_back(mapGamepadReading(*reading));
+    bool touchpad = false;
+    if (!multiPad()) {
+        mapped_.clear();  // a member, so the 4 ms loop does not allocate
+        for (const Used& device : used_) {
+            // A device without a reading contributes nothing.
+            if (const std::optional<GamepadReading> reading = backend_->read(device.id)) {
+                mapped_.push_back(mapGamepadReading(*reading));
+                touchpad = touchpad || reading->touchpad;
+            }
+        }
+        // With no pad this is MappedPad{}: buttons are released with the normal minimum visible time.
+        publishTo(0, mergeMappedPads(mapped_), now);
+    } else {
+        for (std::size_t slot = 0; slot < slots_.size(); ++slot) {
+            if (!slots_[slot]) continue;
+            // A device without a reading publishes the neutral pad, with the same release behaviour as
+            // the merged path.
+            MappedPad mapped;
+            if (const std::optional<GamepadReading> reading = backend_->read(*slots_[slot])) {
+                mapped = mapGamepadReading(*reading);
+                touchpad = touchpad || reading->touchpad;
+            }
+            publishTo(slot, mapped, now);
         }
     }
-    // With no pad this is MappedPad{}: buttons are released with the normal minimum visible time.
-    const MappedPad merged = mergeMappedPads(mapped_);
-    if (merged.buttons != published_buttons_) {
-        state_->setHeld(InputSource::Gamepad, merged.buttons, now);
-        published_buttons_ = merged.buttons;
+    // The touchpad is not a PS3 button, so it never reaches the pad; only its press is reported.
+    if (touchpad && !touchpad_down_ && options_.on_touchpad) {
+        logInfo("tox2: pad: touchpad click");
+        options_.on_touchpad();
     }
-    if (merged.analog != published_analog_) {
-        state_->setAnalog(merged.analog);
-        published_analog_ = merged.analog;
+    touchpad_down_ = touchpad;
+}
+
+void GamepadHub::publishTo(std::size_t slot, const MappedPad& mapped, KeyboardPadState::Clock::time_point now) {
+    KeyboardPadState& state = slot == 0 ? *state_ : *second_state_;
+    if (mapped.buttons != published_buttons_[slot]) {
+        state.setHeld(InputSource::Gamepad, mapped.buttons, now);
+        published_buttons_[slot] = mapped.buttons;
+    }
+    if (mapped.analog != published_analog_[slot]) {
+        state.setAnalog(mapped.analog);
+        published_analog_[slot] = mapped.analog;
     }
 }
 
 void GamepadHub::forwardRumble(bool stop) {
-    GamepadRumble wanted;
+    if (!multiPad()) {
+        GamepadRumble wanted;
+        if (!stop) {
+            const auto [small_motor, large_motor] = state_->vibration();
+            wanted = rumbleFromCellPad(small_motor, large_motor);
+        }
+        for (Used& device : used_) {
+            if (device.rumble) sendRumble(device, wanted);
+        }
+        return;
+    }
+    std::array<GamepadRumble, 2> wanted{};
     if (!stop) {
-        const auto [small_motor, large_motor] = state_->vibration();
-        wanted = rumbleFromCellPad(small_motor, large_motor);
+        const auto [small0, large0] = state_->vibration();
+        wanted[0] = rumbleFromCellPad(small0, large0);
+        const auto [small1, large1] = second_state_->vibration();
+        wanted[1] = rumbleFromCellPad(small1, large1);
     }
     for (Used& device : used_) {
-        if (device.rumble) sendRumble(device, wanted);
+        // A used device in no slot gets zero: it must not receive another port's rumble.
+        GamepadRumble rumble;
+        for (std::size_t slot = 0; slot < slots_.size(); ++slot) {
+            if (slots_[slot] && *slots_[slot] == device.id) rumble = wanted[slot];
+        }
+        if (device.rumble) sendRumble(device, rumble);
     }
 }
 
@@ -151,7 +237,12 @@ void startGamepadHub(GamepadBackendFactory make_backend, std::shared_ptr<Keyboar
 
         std::optional<GamepadHub> hub;
         if (state)
-            hub.emplace(*backend, state, GamepadHubOptions{.is_foreground = options.is_foreground, .steam = steam});
+            hub.emplace(*backend, state,
+                        GamepadHubOptions{.is_foreground = options.is_foreground,
+                                          .steam = steam,
+                                          .multi_pad = options.multi_pad,
+                                          .on_touchpad = options.on_touchpad},
+                        options.second_state);
         std::optional<GamepadProbe> probe;
         if (options.probe) probe.emplace(*backend);
 

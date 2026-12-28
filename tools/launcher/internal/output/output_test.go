@@ -60,6 +60,7 @@ func newTree(t *testing.T, avcodec, version string) tree {
 	}
 	writeFile(t, filepath.Join(src, "generated", "inputs", "libsre.prx"), "not placed")
 	writeFile(t, filepath.Join(src, "LICENSE"), "licence")
+	writeFile(t, filepath.Join(src, "tools", "pvp", "pvp-pad-sites.txt"), "sites")
 	writeFile(t, filepath.Join(src, "THIRD_PARTY_NOTICES.md"), "notices")
 
 	var crt []string
@@ -117,7 +118,7 @@ func snapshot(t *testing.T, dir string) map[string][32]byte {
 
 func place(t *testing.T, tr tree, gameDir, hddDir string) []string {
 	t.Helper()
-	warnings, err := Place(tr.src, gameDir, hddDir, tr.crtDLLs, nopProgress{})
+	warnings, err := Place(tr.src, gameDir, "", hddDir, tr.crtDLLs, nopProgress{})
 	if err != nil {
 		t.Fatalf("Place: %v", err)
 	}
@@ -138,6 +139,7 @@ var placedFiles = []string{
 	"licenses/ffmpeg/LICENSE.txt",
 	"msvcp140.dll",
 	"msvcp140_atomic_wait.dll",
+	"pvp-pad-sites.txt",
 	"swresample-7.dll",
 	"swscale-10.dll",
 	"tox2_game.exe",
@@ -155,8 +157,8 @@ func TestFreshPlacement(t *testing.T) {
 		t.Errorf("warnings on a fresh placement: %v", w)
 	}
 
-	bin := filepath.Join(gameDir, "tox2", "bin")
-	if got := listTree(t, filepath.Join(gameDir, "tox2")); !equal(got, prefixed("bin/", placedFiles)) {
+	bin := filepath.Join(gameDir, "tox2-pvp", "bin")
+	if got := listTree(t, filepath.Join(gameDir, "tox2-pvp")); !equal(got, prefixed("bin/", placedFiles)) {
 		t.Errorf("tree = %v\nwant   %v", got, prefixed("bin/", placedFiles))
 	}
 	want := "{\n" +
@@ -164,7 +166,8 @@ func TestFreshPlacement(t *testing.T) {
 		"  \"elf\": \"EBOOT.elf\",\n" +
 		"  \"libsre\": \"libsre.reloc.elf\",\n" +
 		"  \"hdd_dir\": " + jsonString(t, filepath.ToSlash(hddDir)) + ",\n" +
-		"  \"shader_cache\": \"../shader_cache\"\n" +
+		"  \"shader_cache\": \"../shader_cache\",\n" +
+		"  \"multi_pad\": true\n" +
 		"}\n"
 	if got := readFile(t, filepath.Join(bin, "config.json")); got != want {
 		t.Errorf("config.json:\n%s\nwant:\n%s", got, want)
@@ -192,7 +195,7 @@ func TestConfigHddDirUTF8(t *testing.T) {
 
 	place(t, tr, gameDir, hddDir)
 
-	raw, err := os.ReadFile(filepath.Join(gameDir, "tox2", "bin", "config.json"))
+	raw, err := os.ReadFile(filepath.Join(gameDir, "tox2-pvp", "bin", "config.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,11 +205,14 @@ func TestConfigHddDirUTF8(t *testing.T) {
 	if bytes.Contains(raw, []byte(`\u`)) || bytes.Contains(raw, []byte(`\\`)) {
 		t.Errorf("config.json holds escapes:\n%s", raw)
 	}
-	var parsed map[string]string
+	var parsed map[string]any
 	if err := json.Unmarshal(raw, &parsed); err != nil {
 		t.Fatal(err)
 	}
-	if got := filepath.FromSlash(parsed["hdd_dir"]); got != hddDir {
+	if parsed["multi_pad"] != true {
+		t.Errorf("multi_pad is %v, want true", parsed["multi_pad"])
+	}
+	if got := filepath.FromSlash(parsed["hdd_dir"].(string)); got != hddDir {
 		t.Errorf("hdd_dir parses back to %q, want %q", got, hddDir)
 	}
 }
@@ -218,7 +224,7 @@ func TestHddDirFromLocalAppData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(base, "tox2", "hdd"); got != want {
+	if want := filepath.Join(base, "tox2-pvp", "hdd"); got != want {
 		t.Errorf("HddDir = %q, want %q", got, want)
 	}
 
@@ -236,10 +242,10 @@ func TestPlaceRejectsRelativeHddDir(t *testing.T) {
 	stubImports(t)
 	tr := newTree(t, "avcodec-63.dll", "v1")
 	gameDir := t.TempDir()
-	if _, err := Place(tr.src, gameDir, "hdd", tr.crtDLLs, nopProgress{}); err == nil {
+	if _, err := Place(tr.src, gameDir, "", "hdd", tr.crtDLLs, nopProgress{}); err == nil {
 		t.Fatal("a relative hddDir was accepted")
 	}
-	if _, err := os.Stat(filepath.Join(gameDir, "tox2")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(gameDir, "tox2-pvp")); !os.IsNotExist(err) {
 		t.Errorf("tox2 was created before the argument was checked: %v", err)
 	}
 }
@@ -250,18 +256,18 @@ func TestRerunKeepsConfigAndSaves(t *testing.T) {
 	gameDir := t.TempDir()
 	hddDir := filepath.Join(t.TempDir(), "tox2", "hdd")
 	writeFile(t, filepath.Join(hddDir, "dev_hdd0", "game", "save.bin"), "save")
-	writeFile(t, filepath.Join(gameDir, "tox2", "shader_cache", "pipelines.bin"), "cache")
+	writeFile(t, filepath.Join(gameDir, "tox2-pvp", "shader_cache", "pipelines.bin"), "cache")
 
 	place(t, tr, gameDir, hddDir)
 	// The player's file has an extra key and different formatting. The game
 	// rewrites config.json for settings, so extra keys are normal.
-	configPath := filepath.Join(gameDir, "tox2", "bin", "config.json")
+	configPath := filepath.Join(gameDir, "tox2-pvp", "bin", "config.json")
 	custom := readFile(t, configPath)
 	custom = strings.Replace(custom, "{\n", "{\n  \"frame_limit\": 30,\n", 1)
 	writeFile(t, configPath, custom)
 
 	hddBefore := snapshot(t, hddDir)
-	cacheBefore := snapshot(t, filepath.Join(gameDir, "tox2", "shader_cache"))
+	cacheBefore := snapshot(t, filepath.Join(gameDir, "tox2-pvp", "shader_cache"))
 	newer := newTree(t, "avcodec-63.dll", "v2")
 	if w := place(t, newer, gameDir, hddDir); len(w) != 0 {
 		t.Errorf("an extra key in config.json produced warnings: %v", w)
@@ -273,10 +279,10 @@ func TestRerunKeepsConfigAndSaves(t *testing.T) {
 	if !sameSnapshot(hddBefore, snapshot(t, hddDir)) {
 		t.Error("the hdd directory changed")
 	}
-	if !sameSnapshot(cacheBefore, snapshot(t, filepath.Join(gameDir, "tox2", "shader_cache"))) {
+	if !sameSnapshot(cacheBefore, snapshot(t, filepath.Join(gameDir, "tox2-pvp", "shader_cache"))) {
 		t.Error("the shader cache changed")
 	}
-	if got := readFile(t, filepath.Join(gameDir, "tox2", "bin", "tox2_game.exe")); got != "exe v2" {
+	if got := readFile(t, filepath.Join(gameDir, "tox2-pvp", "bin", "tox2_game.exe")); got != "exe v2" {
 		t.Errorf("the exe was not updated: %q", got)
 	}
 }
@@ -286,7 +292,7 @@ func TestExistingConfigNoticeNamesKeys(t *testing.T) {
 	tr := newTree(t, "avcodec-63.dll", "v1")
 	gameDir := t.TempDir()
 	hddDir := filepath.Join(t.TempDir(), "hdd")
-	configPath := filepath.Join(gameDir, "tox2", "bin", "config.json")
+	configPath := filepath.Join(gameDir, "tox2-pvp", "bin", "config.json")
 	old := `{"game_dir": "../..", "elf": "other.elf", "hdd_dir": "../hdd"}`
 	writeFile(t, configPath, old)
 
@@ -313,7 +319,7 @@ func TestStaleDllRemoved(t *testing.T) {
 	gameDir := t.TempDir()
 	hddDir := filepath.Join(t.TempDir(), "hdd")
 	place(t, newTree(t, "avcodec-62.dll", "v1"), gameDir, hddDir)
-	bin := filepath.Join(gameDir, "tox2", "bin")
+	bin := filepath.Join(gameDir, "tox2-pvp", "bin")
 	if _, err := os.Stat(filepath.Join(bin, "avcodec-62.dll")); err != nil {
 		t.Fatal(err)
 	}
@@ -337,11 +343,11 @@ func TestFilesOutsideManifestKept(t *testing.T) {
 	hddDir := filepath.Join(t.TempDir(), "hdd")
 	place(t, newTree(t, "avcodec-62.dll", "v1"), gameDir, hddDir)
 
-	bin := filepath.Join(gameDir, "tox2", "bin")
+	bin := filepath.Join(gameDir, "tox2-pvp", "bin")
 	// Same name pattern as a placed DLL, but not in the manifest.
 	writeFile(t, filepath.Join(bin, "avcodec-59.dll"), "player")
 	writeFile(t, filepath.Join(bin, "mods", "extra.dll"), "player")
-	writeFile(t, filepath.Join(gameDir, "tox2", "notes.txt"), "player")
+	writeFile(t, filepath.Join(gameDir, "tox2-pvp", "notes.txt"), "player")
 	outside := filepath.Join(gameDir, "outside.txt")
 	writeFile(t, outside, "player")
 	// A damaged manifest must not reach outside bin/.
@@ -352,7 +358,7 @@ func TestFilesOutsideManifestKept(t *testing.T) {
 
 	for _, p := range []string{
 		filepath.Join(bin, "avcodec-59.dll"), filepath.Join(bin, "mods", "extra.dll"),
-		filepath.Join(gameDir, "tox2", "notes.txt"), outside, filepath.Join(bin, "config.json"),
+		filepath.Join(gameDir, "tox2-pvp", "notes.txt"), outside, filepath.Join(bin, "config.json"),
 	} {
 		if _, err := os.Stat(p); err != nil {
 			t.Errorf("%s was deleted: %v", p, err)
@@ -373,7 +379,7 @@ func TestJapaneseGameDir(t *testing.T) {
 
 	place(t, tr, gameDir, filepath.Join(t.TempDir(), "hdd"))
 
-	if got := listTree(t, filepath.Join(gameDir, "tox2")); !equal(got, prefixed("bin/", placedFiles)) {
+	if got := listTree(t, filepath.Join(gameDir, "tox2-pvp")); !equal(got, prefixed("bin/", placedFiles)) {
 		t.Errorf("tree = %v", got)
 	}
 }
@@ -383,12 +389,12 @@ func TestExeInUseFails(t *testing.T) {
 	gameDir := t.TempDir()
 	hddDir := filepath.Join(t.TempDir(), "hdd")
 	place(t, newTree(t, "avcodec-63.dll", "v1"), gameDir, hddDir)
-	bin := filepath.Join(gameDir, "tox2", "bin")
+	bin := filepath.Join(gameDir, "tox2-pvp", "bin")
 	before := snapshot(t, bin)
 
 	unlock := lockForRun(t, filepath.Join(bin, "tox2_game.exe"))
 	defer unlock()
-	_, err := Place(newTree(t, "avcodec-63.dll", "v2").src, gameDir, hddDir, newTree(t, "avcodec-63.dll", "v2").crtDLLs, nopProgress{})
+	_, err := Place(newTree(t, "avcodec-63.dll", "v2").src, gameDir, "", hddDir, newTree(t, "avcodec-63.dll", "v2").crtDLLs, nopProgress{})
 	if err == nil {
 		t.Fatal("placing over a running exe succeeded")
 	}
@@ -405,14 +411,14 @@ func TestIncompleteBuildLeavesOldVersion(t *testing.T) {
 	gameDir := t.TempDir()
 	hddDir := filepath.Join(t.TempDir(), "hdd")
 	place(t, newTree(t, "avcodec-63.dll", "v1"), gameDir, hddDir)
-	bin := filepath.Join(gameDir, "tox2", "bin")
+	bin := filepath.Join(gameDir, "tox2-pvp", "bin")
 	before := snapshot(t, bin)
 
 	broken := newTree(t, "avcodec-63.dll", "v2")
 	if err := os.Remove(filepath.Join(broken.src, "generated", "inputs", "EBOOT.elf")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Place(broken.src, gameDir, hddDir, broken.crtDLLs, nopProgress{}); err == nil {
+	if _, err := Place(broken.src, gameDir, "", hddDir, broken.crtDLLs, nopProgress{}); err == nil {
 		t.Fatal("an incomplete build output was placed")
 	}
 	if !sameSnapshot(before, snapshot(t, bin)) {
@@ -549,4 +555,44 @@ func jsonString(t *testing.T, s string) string {
 		t.Fatal(err)
 	}
 	return strings.TrimRight(buf.String(), "\n")
+}
+
+func TestCopySavesCopiesOnce(t *testing.T) {
+	base := t.TempDir()
+	from := filepath.Join(base, "tox2", "hdd")
+	writeFile(t, filepath.Join(from, "home", "SAVE0", "DATA"), "save")
+	hddDir := filepath.Join(base, "tox2-pvp", "hdd")
+
+	msg, err := CopySaves(hddDir)
+	if err != nil || msg == "" {
+		t.Fatalf("CopySaves = %q, %v; want a message", msg, err)
+	}
+	if got := readFile(t, filepath.Join(hddDir, "home", "SAVE0", "DATA")); got != "save" {
+		t.Errorf("copied save holds %q", got)
+	}
+	// A second run leaves the PvP saves alone.
+	writeFile(t, filepath.Join(from, "home", "SAVE0", "DATA"), "newer")
+	if msg, err := CopySaves(hddDir); err != nil || msg != "" {
+		t.Errorf("second CopySaves = %q, %v; want nothing", msg, err)
+	}
+	if got := readFile(t, filepath.Join(hddDir, "home", "SAVE0", "DATA")); got != "save" {
+		t.Errorf("second run changed the PvP save to %q", got)
+	}
+}
+
+func TestCopySavesWithoutNormalSaves(t *testing.T) {
+	hddDir := filepath.Join(t.TempDir(), "tox2-pvp", "hdd")
+	if msg, err := CopySaves(hddDir); err != nil || msg != "" {
+		t.Errorf("CopySaves = %q, %v; want nothing", msg, err)
+	}
+}
+
+func TestConfigPointsAtTheDiscImage(t *testing.T) {
+	text, err := renderConfig(configKeys("Tales of Xillia 2 (Japan).iso", "C:/hdd"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(text), `"game_dir": "../../Tales of Xillia 2 (Japan).iso",`) {
+		t.Errorf("config.json:\n%s", text)
+	}
 }

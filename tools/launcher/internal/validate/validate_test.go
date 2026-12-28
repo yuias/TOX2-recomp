@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,7 +105,7 @@ func newFixture(t *testing.T, root string) *fixture {
 func (f *fixture) check(t *testing.T) ([]Problem, *recordingProgress) {
 	t.Helper()
 	p := &recordingProgress{}
-	return Check(f.gameDir, f.pup, f.hddDir, f.target, p), p
+	return Check(FolderDisc(f.gameDir), f.pup, f.hddDir, f.target, p), p
 }
 
 // recordingProgress is a ui.Progress that keeps what it was told.
@@ -297,7 +299,7 @@ func TestGameDirNotWritable(t *testing.T) {
 
 func TestExistingTox2DirIsTheWriteProbe(t *testing.T) {
 	f := newFixture(t, t.TempDir())
-	tox2 := filepath.Join(f.gameDir, "tox2")
+	tox2 := filepath.Join(f.gameDir, "tox2-pvp")
 	if err := os.MkdirAll(tox2, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +313,7 @@ func TestExistingTox2DirIsTheWriteProbe(t *testing.T) {
 
 func TestRunningGameIsRefused(t *testing.T) {
 	f := newFixture(t, t.TempDir())
-	exe := filepath.Join(f.gameDir, "tox2", "bin", "tox2_game.exe")
+	exe := filepath.Join(f.gameDir, "tox2-pvp", "bin", "tox2_game.exe")
 	writeFile(t, exe, []byte("not a real exe"))
 
 	problems, _ := f.check(t)
@@ -351,4 +353,36 @@ func TestAllProblemsReported(t *testing.T) {
 	requireProblem(t, problems, "PS3UPDAT.PUP", "not the firmware 4.93")
 	requireProblem(t, problems, "disc", "contains the save data location")
 	requireProblem(t, problems, "disc", "cannot write")
+}
+
+// imageDisc stands for a disc image: the disc's files come from memory, and the
+// game is placed next to the image file.
+func imageDisc(t *testing.T, root string, files map[string][]byte) Disc {
+	t.Helper()
+	image := filepath.Join(root, "images", "game.iso")
+	writeFile(t, image, []byte("image"))
+	return Disc{Path: image, Root: filepath.Dir(image), Image: true, Open: func(rel string) (io.ReadCloser, int64, error) {
+		data, ok := files[rel]
+		if !ok {
+			return nil, 0, fs.ErrNotExist
+		}
+		return io.NopCloser(bytes.NewReader(data)), int64(len(data)), nil
+	}}
+}
+
+func TestImageDiscIsCheckedLikeAFolder(t *testing.T) {
+	root := t.TempDir()
+	f := newFixture(t, root)
+	sfo := buildSFO([][2]string{{"TITLE_ID", testTitleID}})
+	disc := imageDisc(t, root, map[string][]byte{"PS3_GAME/PARAM.SFO": sfo, "PS3_GAME/USRDIR/EBOOT.BIN": f.eboot})
+	if problems := Check(disc, f.pup, f.hddDir, f.target, &recordingProgress{}); len(problems) != 0 {
+		t.Fatalf("unexpected problems: %+v", problems)
+	}
+
+	disc = imageDisc(t, root, map[string][]byte{"PS3_GAME/PARAM.SFO": sfo, "PS3_GAME/USRDIR/EBOOT.BIN": f.pupData})
+	problems := Check(disc, f.pup, f.hddDir, f.target, &recordingProgress{})
+	if len(problems) != 1 || !strings.Contains(problems[0].Message, "EBOOT.BIN is not") ||
+		problems[0].Path != filepath.Join(root, "images", "game.iso", "PS3_GAME", "USRDIR", "EBOOT.BIN") {
+		t.Errorf("wrong EBOOT.BIN in the image: %+v", problems)
+	}
 }

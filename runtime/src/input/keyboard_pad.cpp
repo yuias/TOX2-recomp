@@ -49,30 +49,41 @@ PadAnalog unpackAnalog(std::uint64_t bits) {
 class KeyboardPadProvider final : public PadProvider {
 public:
     KeyboardPadProvider(std::shared_ptr<KeyboardPadState> state,
-                        std::function<KeyboardPadState::Clock::time_point()> clock, PadProviderOptions options)
-        : state_(std::move(state)), clock_(std::move(clock)), options_(options) {
+                        std::function<KeyboardPadState::Clock::time_point()> clock, PadProviderOptions options,
+                        std::shared_ptr<KeyboardPadState> second_state = nullptr)
+        : state_(std::move(state)), second_state_(std::move(second_state)), clock_(std::move(clock)),
+          options_(options) {
         if (!clock_) clock_ = [] { return KeyboardPadState::Clock::now(); };
     }
 
     PadPortState poll(std::uint32_t port) override {
-        if (port != 0) return {};
-        if (!options_.always_connected && !state_->gamepadConnected()) return {};
-        const PadButtons buttons = state_->reported(clock_());
-        // Analog pressure only where the gamepad alone holds the trigger: a key press, and the tail of a
-        // released trigger, have no analog value and read as fully pressed.
-        const PadButtons analog_pressure =
-                buttons & state_->held(InputSource::Gamepad) &
-                static_cast<PadButtons>(~(state_->held(InputSource::Keyboard) | state_->held(InputSource::Script))) &
-                kTriggers;
-        return padStateFromInput(buttons, state_->analog(), analog_pressure);
+        if (port == 0) return pollState(*state_, options_.always_connected);
+        // Port 1 has no always-connected mode: it is connected exactly while the hub has a second
+        // gamepad assigned to it, so a single-player setup never shows the game a second pad.
+        if (port == 1 && second_state_ && second_state_->gamepadConnected()) return pollState(*second_state_, true);
+        return {};
     }
 
     void setVibration(std::uint32_t port, std::uint8_t small_motor, std::uint8_t large_motor) override {
         if (port == 0) state_->setVibration(small_motor, large_motor);
+        if (port == 1 && second_state_) second_state_->setVibration(small_motor, large_motor);
     }
 
 private:
+    PadPortState pollState(KeyboardPadState& state, bool always_connected) {
+        if (!always_connected && !state.gamepadConnected()) return {};
+        const PadButtons buttons = state.reported(clock_());
+        // Analog pressure only where the gamepad alone holds the trigger: a key press, and the tail of a
+        // released trigger, have no analog value and read as fully pressed.
+        const PadButtons analog_pressure =
+                buttons & state.held(InputSource::Gamepad) &
+                static_cast<PadButtons>(~(state.held(InputSource::Keyboard) | state.held(InputSource::Script))) &
+                kTriggers;
+        return padStateFromInput(buttons, state.analog(), analog_pressure);
+    }
+
     std::shared_ptr<KeyboardPadState> state_;
+    std::shared_ptr<KeyboardPadState> second_state_;
     std::function<KeyboardPadState::Clock::time_point()> clock_;
     PadProviderOptions options_;
 };
@@ -254,8 +265,10 @@ PadButtons KeyboardPadState::reported(Clock::time_point now) const {
 
 std::unique_ptr<PadProvider> makeKeyboardPadProvider(std::shared_ptr<KeyboardPadState> state,
                                                      std::function<KeyboardPadState::Clock::time_point()> clock,
-                                                     PadProviderOptions options) {
-    return std::make_unique<KeyboardPadProvider>(std::move(state), std::move(clock), options);
+                                                     PadProviderOptions options,
+                                                     std::shared_ptr<KeyboardPadState> second_state) {
+    return std::make_unique<KeyboardPadProvider>(std::move(state), std::move(clock), options,
+                                                 std::move(second_state));
 }
 
 }  // namespace tox2

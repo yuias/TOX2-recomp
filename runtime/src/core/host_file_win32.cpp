@@ -53,12 +53,14 @@ PathInfo makeInfo(bool is_dir, DWORD size_high, DWORD size_low, const FILETIME& 
 
 }  // namespace
 
-File::File(File&& other) noexcept : native_(std::exchange(other.native_, -1)) {}
+File::File(File&& other) noexcept
+    : native_(std::exchange(other.native_, -1)), window_(std::exchange(other.window_, std::nullopt)) {}
 
 File& File::operator=(File&& other) noexcept {
     if (this != &other) {
         close();
         native_ = std::exchange(other.native_, -1);
+        window_ = std::exchange(other.window_, std::nullopt);
     }
     return *this;
 }
@@ -72,8 +74,8 @@ void File::close() {
     }
 }
 
-std::expected<File, FileFailure> File::open(const std::filesystem::path& path, bool read, bool write,
-                                            OpenMode mode) {
+std::expected<File, FileFailure> File::openNative(const std::filesystem::path& path, bool read, bool write,
+                                                  OpenMode mode) {
     const DWORD access = (read ? GENERIC_READ : 0) | (write ? GENERIC_WRITE : 0);
     DWORD disposition = OPEN_EXISTING;
     switch (mode) {
@@ -92,7 +94,7 @@ std::expected<File, FileFailure> File::open(const std::filesystem::path& path, b
     return File(reinterpret_cast<std::intptr_t>(handle));
 }
 
-std::expected<std::uint64_t, FileFailure> File::read(std::uint8_t* data, std::uint64_t size) {
+std::expected<std::uint64_t, FileFailure> File::readNative(std::uint8_t* data, std::uint64_t size) {
     const DWORD chunk = static_cast<DWORD>(std::min(size, kMaxTransferBytes));
     DWORD done = 0;
     if (!ReadFile(handleOf(native_), data, chunk, &done, nullptr)) {
@@ -110,7 +112,7 @@ std::expected<std::uint64_t, FileFailure> File::write(const std::uint8_t* data, 
     return static_cast<std::uint64_t>(done);
 }
 
-std::expected<std::uint64_t, FileFailure> File::seek(std::int64_t offset, int whence) {
+std::expected<std::uint64_t, FileFailure> File::seekNative(std::int64_t offset, int whence) {
     // FILE_BEGIN, FILE_CURRENT and FILE_END have the same values as 0, 1 and 2.
     LARGE_INTEGER distance;
     distance.QuadPart = offset;
@@ -121,7 +123,7 @@ std::expected<std::uint64_t, FileFailure> File::seek(std::int64_t offset, int wh
     return static_cast<std::uint64_t>(position.QuadPart);
 }
 
-std::expected<PathInfo, FileFailure> File::info() const {
+std::expected<PathInfo, FileFailure> File::infoNative() const {
     BY_HANDLE_FILE_INFORMATION data;
     if (!GetFileInformationByHandle(handleOf(native_), &data)) {
         return lastFailure();
@@ -130,7 +132,7 @@ std::expected<PathInfo, FileFailure> File::info() const {
                     data.ftLastAccessTime, data.ftLastWriteTime, data.ftCreationTime);
 }
 
-std::expected<PathInfo, FileFailure> statPath(const std::filesystem::path& path) {
+std::expected<PathInfo, FileFailure> detail::statPathNative(const std::filesystem::path& path) {
     WIN32_FILE_ATTRIBUTE_DATA data;
     if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) {
         return lastFailure();

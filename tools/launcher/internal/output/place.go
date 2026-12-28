@@ -42,15 +42,16 @@ type placement struct {
 }
 
 // Place copies the built game from the work directory's checkout src into
-// <gameDir>/tox2/bin, writes config.json when it is absent and records the
-// placed files in .launcher-files. crtDLLs are absolute paths of the C++
-// runtime DLLs to copy next to the exe. hddDir goes into a new config.json and
+// <gameDir>/tox2-pvp/bin, writes config.json when it is absent and records the
+// placed files in .launcher-files. image is the file name of the disc image in
+// gameDir the game reads, or empty when gameDir is the disc folder. crtDLLs
+// are absolute paths of the C++ runtime DLLs to copy next to the exe. hddDir goes into a new config.json and
 // is otherwise never touched. The returned warnings are for the final summary.
 //
 // Every source is checked and the exe and DLLs already in place are probed for
 // writing before anything is changed, so a running game leaves the old
 // version untouched. Each file is then written as <name>.tmp and renamed.
-func Place(src, gameDir, hddDir string, crtDLLs []string, p ui.Progress) (warnings []string, err error) {
+func Place(src, gameDir, image, hddDir string, crtDLLs []string, p ui.Progress) (warnings []string, err error) {
 	if !filepath.IsAbs(hddDir) {
 		return nil, fmt.Errorf("the save data directory %q is not an absolute path", hddDir)
 	}
@@ -58,7 +59,7 @@ func Place(src, gameDir, hddDir string, crtDLLs []string, p ui.Progress) (warnin
 	if err != nil {
 		return nil, err
 	}
-	binDir := filepath.Join(gameDir, "tox2", "bin")
+	binDir := filepath.Join(gameDir, "tox2-pvp", "bin")
 
 	oldManifest, err := readManifest(filepath.Join(binDir, manifestName))
 	if err != nil {
@@ -84,7 +85,7 @@ func Place(src, gameDir, hddDir string, crtDLLs []string, p ui.Progress) (warnin
 		}
 	}
 
-	p.Step("Placing the game in " + filepath.Join(gameDir, "tox2"))
+	p.Step("Placing the game in " + filepath.Join(gameDir, "tox2-pvp"))
 	defer p.Done()
 
 	var total int64
@@ -142,7 +143,7 @@ func Place(src, gameDir, hddDir string, crtDLLs []string, p ui.Progress) (warnin
 		return warnings, err
 	}
 
-	notice, err := writeConfig(filepath.Join(binDir, "config.json"), hddDir)
+	notice, err := writeConfig(filepath.Join(binDir, "config.json"), image, hddDir)
 	if err != nil {
 		return warnings, err
 	}
@@ -192,6 +193,8 @@ func collectFiles(src string, crtDLLs []string) ([]placement, error) {
 	for _, name := range []string{"LICENSE.txt", "FFMPEG-NOTICE.txt"} {
 		files = append(files, placement{filepath.Join(buildBin, "licenses", "ffmpeg", name), "licenses/ffmpeg/" + name})
 	}
+	// The list of side-marker reads that PvP mode overrides; the game reads it next to the exe.
+	files = append(files, placement{filepath.Join(src, "tools", "pvp", "pvp-pad-sites.txt"), "pvp-pad-sites.txt"})
 	files = append(files,
 		placement{filepath.Join(src, "LICENSE"), "licenses/LICENSE"},
 		placement{filepath.Join(src, "THIRD_PARTY_NOTICES.md"), "licenses/THIRD_PARTY_NOTICES.md"})

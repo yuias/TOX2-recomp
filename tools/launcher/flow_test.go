@@ -85,7 +85,7 @@ func newHarness(t *testing.T) *harness {
 		resolvePaths: ui.ResolvePaths,
 		interactive:  func() bool { return false },
 		hddDir:       func() (string, error) { return filepath.Join(tmp, "hdd"), nil },
-		check: func(string, string, string, pins.Target, ui.Progress) []validate.Problem {
+		check: func(validate.Disc, string, string, pins.Target, ui.Progress) []validate.Problem {
 			rec("check")
 			return h.problems
 		},
@@ -151,7 +151,7 @@ func newHarness(t *testing.T) *harness {
 			}
 			return h.buildErr
 		},
-		place: func(string, string, string, []string, ui.Progress) ([]string, error) {
+		place: func(string, string, string, string, []string, ui.Progress) ([]string, error) {
 			rec("place")
 			return nil, nil
 		},
@@ -539,7 +539,7 @@ func TestWorkDirDeletedOnlyOnSuccess(t *testing.T) {
 	})
 	t.Run("placement failure keeps it", func(t *testing.T) {
 		h := newHarness(t)
-		h.f.s.place = func(string, string, string, []string, ui.Progress) ([]string, error) {
+		h.f.s.place = func(string, string, string, string, []string, ui.Progress) ([]string, error) {
 			return nil, errors.New("tox2_game.exe cannot be replaced")
 		}
 		if code := h.run(); code != exitFailure {

@@ -3,13 +3,13 @@
 #include <algorithm>
 #include <cstring>
 #include <exception>
-#include <fstream>
 #include <iterator>
 #include <memory>
 #include <span>
 #include <system_error>
 #include <utility>
 
+#include "core/host_file.h"
 #include "core/log.h"
 
 namespace tox2 {
@@ -139,12 +139,10 @@ std::expected<PamfInfo, std::string> MoviePlayer::open(const std::filesystem::pa
     counters_.audio_stale_frames = 0;
     counters_.demux_errors = counters_.read_errors = 0;
 
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return std::unexpected("cannot open " + path.string());
-    std::vector<std::uint8_t> header(kHeaderReadSize);
-    in.read(reinterpret_cast<char*>(header.data()), static_cast<std::streamsize>(header.size()));
-    const std::size_t got = static_cast<std::size_t>(std::max<std::streamsize>(in.gcount(), 0));
-    auto parsed = parsePamfHeader(std::span<const std::uint8_t>(header).first(got));
+    // Through host::File, so a movie inside a mounted disc image plays too.
+    const auto header = host::readFileRange(path, 0, kHeaderReadSize);
+    if (!header) return std::unexpected("cannot open " + path.string());
+    auto parsed = parsePamfHeader(std::span<const std::uint8_t>(*header));
     if (!parsed) return std::unexpected(parsed.error());
 
     path_ = path;
@@ -460,13 +458,10 @@ void MoviePlayer::runGuarded() {
     if (!error.empty()) logDebug("tox2: movie: {}: {}", path_.filename().string(), error);
     if (!video && !audio) return;
 
-    std::ifstream in(path_, std::ios::binary);
+    auto in = host::File::open(path_, true, false, host::OpenMode::OpenExisting);
     std::uint64_t remaining = info_.data_size;
     bool eof = false;
-    if (in) {
-        in.seekg(static_cast<std::streamoff>(info_.data_offset));
-    }
-    if (!in) {
+    if (!in || !in->seek(static_cast<std::int64_t>(info_.data_offset), 0)) {
         counters_.read_errors++;
         eof = true;
     }
@@ -587,8 +582,12 @@ void MoviePlayer::runGuarded() {
             const std::size_t want = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
             std::size_t got = 0;
             if (want != 0) {
-                in.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(want));
-                got = static_cast<std::size_t>(std::max<std::streamsize>(in.gcount(), 0));
+                // host::File reads may return less than asked before the end; read until full or the end.
+                while (got < want) {
+                    const auto chunk = in->read(buffer.data() + got, want - got);
+                    if (!chunk || *chunk == 0) break;
+                    got += static_cast<std::size_t>(*chunk);
+                }
                 demux.feed(std::span<const std::uint8_t>(buffer).first(got));
                 remaining -= got;
             }

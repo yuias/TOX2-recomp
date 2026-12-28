@@ -4,6 +4,8 @@
 #include <array>
 #include <bit>
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <format>
@@ -19,6 +21,7 @@
 #include "core/sleeper.h"
 #include "core/thread_cpu.h"
 #include "core/threads.h"
+#include "rsx/rsx_hash_stream.h"
 #include "tox2/ppu_context.h"
 #include "rsx/gcm_interrupts.h"
 #include "rsx/rsx_decode.h"
@@ -26,6 +29,10 @@
 #include "rsx/rsx_unimplemented.h"
 
 namespace tox2 {
+
+namespace {
+void writeDeterminismCheckpoint(std::uint64_t flip);
+}  // namespace
 namespace {
 
 // CellGcmControl field offsets.
@@ -684,9 +691,50 @@ void RsxConsumer::flip(std::uint32_t buffer) {
     signalInterrupt(RsxInterrupt::Flip, 1);
     // Last, so a waiter that wakes up sees the flip fully done. The count after the Nth flip is N, the same
     // number that names frame_<N>.png (the renderer's flip count) and selects --rsx-capture N (flips_reached_).
+    writeDeterminismCheckpoint(g_flip_count.load(std::memory_order_relaxed) + 1);
     g_flip_count.fetch_add(1, std::memory_order_release);
     g_flip_count.notify_all();
 }
+
+namespace {
+
+// Determinism research (TOX2_DETERMINISM_EVERY=N, optional TOX2_DETERMINISM_DIR): after every Nth flip the
+// committed guest memory of the main, user1m and user64k regions is hashed per 64 KiB block into
+// <dir>/flip<N>.bin as (u32 address, u64 hash) records, so two runs fed the same inputs can be compared
+// block by block offline. It runs on the RSX thread while guest threads may still run, so a block that
+// changes every frame can differ between runs without the game logic having diverged.
+void writeDeterminismCheckpoint(std::uint64_t flip) {
+    static const std::uint64_t every = [] {
+        const char* text = std::getenv("TOX2_DETERMINISM_EVERY");
+        return text != nullptr ? std::strtoull(text, nullptr, 10) : 0ull;
+    }();
+    if (every == 0 || flip % every != 0) return;
+    static const std::filesystem::path dir = [] {
+        const char* text = std::getenv("TOX2_DETERMINISM_DIR");
+        return std::filesystem::path(text != nullptr ? text : "determinism");
+    }();
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    constexpr std::uint32_t kBlock = 0x10000;
+    const GuestMemory& memory = process().memory;
+    std::vector<std::uint8_t> out;
+    for (const GuestRegion& region : {kMainRegion, kUser1mRegion, kUser64kRegion}) {
+        for (std::uint32_t addr = region.begin; addr < region.end; addr += kBlock) {
+            if (!memory.isCommitted(addr, kBlock)) continue;
+            RsxHashStream hash;
+            hash.update(std::span<const std::uint8_t>(memory.base() + addr, kBlock));
+            const std::uint64_t digest = hash.digest();
+            for (int i = 0; i < 4; i++) out.push_back(static_cast<std::uint8_t>(addr >> (8 * i)));
+            for (int i = 0; i < 8; i++) out.push_back(static_cast<std::uint8_t>(digest >> (8 * i)));
+        }
+    }
+    std::FILE* file = std::fopen((dir / std::format("flip{}.bin", flip)).string().c_str(), "wb");
+    if (file == nullptr) return;
+    std::fwrite(out.data(), 1, out.size(), file);
+    std::fclose(file);
+}
+
+}  // namespace
 
 void RsxConsumer::userCommand(std::uint32_t cause) {
     user_commands_.fetch_add(1, std::memory_order_relaxed);

@@ -47,12 +47,14 @@ PathInfo toPathInfo(const struct stat& st) {
 
 }  // namespace
 
-File::File(File&& other) noexcept : native_(std::exchange(other.native_, -1)) {}
+File::File(File&& other) noexcept
+    : native_(std::exchange(other.native_, -1)), window_(std::exchange(other.window_, std::nullopt)) {}
 
 File& File::operator=(File&& other) noexcept {
     if (this != &other) {
         close();
         native_ = std::exchange(other.native_, -1);
+        window_ = std::exchange(other.window_, std::nullopt);
     }
     return *this;
 }
@@ -66,8 +68,8 @@ void File::close() {
     }
 }
 
-std::expected<File, FileFailure> File::open(const std::filesystem::path& path, bool read, bool write,
-                                            OpenMode mode) {
+std::expected<File, FileFailure> File::openNative(const std::filesystem::path& path, bool read, bool write,
+                                                  OpenMode mode) {
     int flags = O_CLOEXEC | (read && write ? O_RDWR : write ? O_WRONLY : O_RDONLY);
     switch (mode) {
         case OpenMode::OpenExisting: break;
@@ -90,7 +92,7 @@ std::expected<File, FileFailure> File::open(const std::filesystem::path& path, b
     return file;
 }
 
-std::expected<std::uint64_t, FileFailure> File::read(std::uint8_t* data, std::uint64_t size) {
+std::expected<std::uint64_t, FileFailure> File::readNative(std::uint8_t* data, std::uint64_t size) {
     const std::size_t chunk = static_cast<std::size_t>(std::min(size, kMaxTransferBytes));
     ssize_t done;
     do {
@@ -114,16 +116,17 @@ std::expected<std::uint64_t, FileFailure> File::write(const std::uint8_t* data, 
     return static_cast<std::uint64_t>(done);
 }
 
-std::expected<std::uint64_t, FileFailure> File::seek(std::int64_t offset, int whence) {
+std::expected<std::uint64_t, FileFailure> File::seekNative(std::int64_t offset, int whence) {
     const int origin = whence == 0 ? SEEK_SET : whence == 1 ? SEEK_CUR : whence == 2 ? SEEK_END : -1;
-    const off_t position = origin < 0 ? off_t{-1} : lseek(static_cast<int>(native_), static_cast<off_t>(offset), origin);
+    const off_t position =
+            origin < 0 ? off_t{-1} : lseek(static_cast<int>(native_), static_cast<off_t>(offset), origin);
     if (position < 0) {
         return failure(origin < 0 ? EINVAL : errno);
     }
     return static_cast<std::uint64_t>(position);
 }
 
-std::expected<PathInfo, FileFailure> File::info() const {
+std::expected<PathInfo, FileFailure> File::infoNative() const {
     struct stat st;
     if (fstat(static_cast<int>(native_), &st) != 0) {
         return failure(errno);
@@ -131,7 +134,7 @@ std::expected<PathInfo, FileFailure> File::info() const {
     return toPathInfo(st);
 }
 
-std::expected<PathInfo, FileFailure> statPath(const std::filesystem::path& path) {
+std::expected<PathInfo, FileFailure> detail::statPathNative(const std::filesystem::path& path) {
     struct stat st;
     if (stat(path.c_str(), &st) != 0) {
         return failure(errno);
