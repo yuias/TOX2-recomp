@@ -17,7 +17,7 @@ _PFD_FILE = "PARAM.PFD"
 _SECURE_ID_RE = re.compile(r"[0-9A-Fa-f]{32}")
 _SFO_FILE = "PARAM.SFO"
 _SAVE_ROOT = Path("dev_hdd0") / "home" / "00000001" / "savedata"
-_SLOT_PREFIX = "BLJS10188_SAVE1_"
+_TITLE_IDS = ("BLJS10188", "BLUS31397")
 _MAX_SLOT = 999
 # Same rule as PFD entry names: the file names end up in the hdd tree.
 _SAFE_FILE_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}")
@@ -249,13 +249,14 @@ def _install(args: argparse.Namespace) -> int:
         raise CliError(EXIT_IO, "%s is not a directory" % hdd)
     # The save root is created only after every check has passed, so a failed run leaves --hdd as it was.
     save_root = hdd / _SAVE_ROOT
+    slot_prefix = "%s_SAVE1_" % args.title_id
     if args.slot is not None:
-        slot_name = "%s%03d" % (_SLOT_PREFIX, args.slot)
+        slot_name = "%s%03d" % (slot_prefix, args.slot)
         if os.path.lexists(save_root / slot_name):
             raise CliError(EXIT_IO, "%s already exists" % (save_root / slot_name))
     else:
         # The game numbers its slots from 1.
-        free = (n for n in ("%s%03d" % (_SLOT_PREFIX, i) for i in range(1, _MAX_SLOT + 1))
+        free = (n for n in ("%s%03d" % (slot_prefix, i) for i in range(1, _MAX_SLOT + 1))
                 if not os.path.lexists(save_root / n))
         slot_name = next(free, None)
         if slot_name is None:
@@ -324,6 +325,8 @@ def _parser() -> argparse.ArgumentParser:
     p = sub.add_parser("install", help="copy a plain save into the runtime's hdd tree")
     p.add_argument("plain_dir", type=Path, help="plain save directory (SAVE, PARAM.SFO, ...), e.g. from decrypt")
     p.add_argument("--hdd", type=Path, required=True, metavar="DIR", help="hdd directory given to tox2_game --hdd-dir")
+    p.add_argument("--title-id", choices=_TITLE_IDS, default=_TITLE_IDS[0],
+                   help="release that will load the save (default: %(default)s)")
     p.add_argument("--slot", type=int, metavar="N",
                    help="slot number 1..%d (default: the lowest free one)" % _MAX_SLOT)
     p.add_argument("--names", choices=sorted(save.DEFAULT_NAMES),
