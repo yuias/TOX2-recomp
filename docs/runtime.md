@@ -28,21 +28,21 @@ A run starts with the load log, for example (TOX2 values):
 ```
 [host] tox2: sfo: TITLE_ID BLJS10188 RESOLUTION 0x15 SOUND_FORMAT 0x107
 [host] tox2: load: phdr 0 type 0x1 flags 0x00400005 vaddr 0x00010000 filesz 0x103a828 memsz 0x103a828 ...
-[host] tox2: load: libsre.reloc.elf phdr 0 type 0x1 flags 0x00400005 vaddr 0x011d0000 paddr 0x0001dd4c filesz 0x2e000 memsz 0x2e000
+[host] tox2: load: libsre.reloc.elf phdr 0 type 0x1 flags 0x00400005 vaddr 0x011f0000 paddr 0x0001dd4c filesz 0x2e000 memsz 0x2e000
 [host] tox2: spu: 16 images ok
 [host] tox2: dispatch: 29369 entries, span 0x00010200..0x00c9098c
-[host] tox2: dispatch: 384 entries, span 0x011d0000..0x011edafc
+[host] tox2: dispatch: 384 entries, span 0x011f0000..0x0120dafc
 [host] tox2: hle: 173 imports, 127 with handlers, 30 bound to libsre
 [host] tox2: hle: libsre: 32 imports, 30 with handlers
 [host] tox2: loaded EBOOT.elf: entry 0x00010240 toc 0x010b6330 opd 0x0105ddb8 ... image end 0x011d0000
 [host] tox2: sha256 a1d8a56ce1d6300bff704a43218f1b8b87c80c1e1342929a266e58af4e5891e9
-[host] tox2: loaded libsre.reloc.elf: module cellSre_Library 1.1 base 0x011d0000 toc 0x01209ab0 image end 0x01210000
-[host] tox2: libsre: sha256 4fc712e6967da90a4657cb8893dbaa3b58c27c3fc3a834e3edea07c5ffc2d7ca
+[host] tox2: loaded libsre.reloc.elf: module cellSre_Library 1.1 base 0x011f0000 toc 0x01229ab0 image end 0x01230000
+[host] tox2: libsre: sha256 2954fde964c5d781957a82774885deb9380c213adf7079e9b1862578a53d757a
 [host] tox2: libsre: layout ok
 [host] tox2: boot: stack 0xd0001000..0xd0011000 entry 0x00010240 toc 0x010b6330 r1 0xd0010f40 ...
 ```
 
-The executable is loaded first and libsre directly above it (`loadModule`, `runtime/src/core/elf_loader.*`),
+The executable is loaded first and libsre above it (`loadModule`, `runtime/src/core/elf_loader.*`),
 before anything else takes memory from the main region. The loader accepts only a relocated PRX
 (`e_type` `0xFFA4`, no unapplied `0x700000A4` relocation segment) whose lowest segment is at the
 address the layout header expects, and it logs one `tox2: load: libsre.reloc.elf phdr ...` line per
@@ -140,7 +140,7 @@ Silicon Mac is 16 KiB, so a host page stays accessible while any of its logical 
 
 | Range | Use |
 | --- | --- |
-| `0x00010000..0x10000000` | Main region: the ELF image (committed at its segment addresses), the libsre image (`0x011D0000..0x01210000`, directly above it), per-thread TLS blocks and the heap handlers' allocations. 64 KiB granularity. |
+| `0x00010000..0x10000000` | Main region: the ELF image (committed at its segment addresses), the libsre image (`0x011F0000..0x01230000`; the North American executable ends at `0x011E7560`, so this is the first free 64 KiB boundary above both releases), per-thread TLS blocks and the heap handlers' allocations. 64 KiB granularity. |
 | `0x10000000..0x20000000` | RSX context area, fixed by the console memory map: the default command buffer context (`0x10000000`), the DMA control and `put`/`get`/`ref` registers (`0x10100000`, `0x10100040`), the driver info block (`0x10200000`) and the reports and semaphores (`0x10300000`). The first 4 MiB are committed when the game initializes GCM. |
 | `0x20000000..0x30000000` | User memory with 1 MiB pages (`sys_memory_allocate` with flags 0x400 or 0). |
 | `0x30000000..0x40000000` | User memory with 64 KiB pages (`sys_memory_allocate` with flags 0x200). |
@@ -167,7 +167,7 @@ mappings, so a computed jump or an indirect call costs one lookup. Each loaded i
 (a span): `appendFuncs` adds the functions of libsre as a second one, because one table over both
 images would also cover the executable's data between them. For this game the executable's table has
 29,369 entries over the span `0x00010200..0x00c9098c` and libsre's has 384 entries (352 functions and
-32 import trampolines) over `0x011d0000..0x011edafc` (`tox2: dispatch:` lines in the load log). A span
+32 import trampolines) over `0x011f0000..0x0120dafc` (`tox2: dispatch:` lines in the load log). A span
 that overlaps an existing one is a fatal error. Lookups, the search for the function that owns an
 address and the wording of unknown targets ("inside a code span", "outside the code spans") go over the
 list of spans. A target that is not in any table is an unknown target: the first occurrence of each (target, call site) pair is logged with
@@ -749,7 +749,7 @@ memory functions, which are kernel-free there (see [Threads](#threads)).
 
 ### libsre
 
-`libsre.prx` is the firmware SPURS module. The build relocates it to `0x011d0000` and writes
+`libsre.prx` is the firmware SPURS module. The build relocates it to `0x011f0000` and writes
 `generated/inputs/libsre.reloc.elf`; its functions are recompiled like the executable's (see
 [Emitting C](emitter.md#a-prx-module-libsre)) and `tox2_game` loads the relocated file.
 
@@ -769,7 +769,7 @@ memory functions, which are kernel-free there (see [Threads](#threads)).
   `runtime/src/hle/libsre.h`: the image hash, the module info (name, TOC, export and import
   ranges), the 352 function descriptors (TOC word and a 4-aligned entry in the code), the 32 import
   slots and stubs, the export descriptors, the ELF headers and entry points of the two SPU kernels
-  (`0x011f0380`, `0x011f0c00`) and the first word of each raw SPU blob. Nothing from libsre's bytes
+  (`0x01210380`, `0x01210c00`) and the first word of each raw SPU blob. Nothing from libsre's bytes
   is stored in the repository, only addresses, sizes and the SHA-256.
 - **Files.** The load and the layout check are in `runtime/src/core/elf_loader.*` and
   `runtime/src/hle/libsre.*`; the binding is in `runtime/src/hle/hle.cpp`.

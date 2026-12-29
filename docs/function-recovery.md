@@ -122,7 +122,7 @@ function database differs in `input.ghidra_summary_sha256` and in the sources it
 
 ## On libsre
 
-`libsre.prx` is the firmware SPURS module. The build with `-Pup` relocates it to `0x011d0000` and
+`libsre.prx` is the firmware SPURS module. The build with `-Pup` relocates it to `0x011f0000` and
 writes `generated/inputs/libsre.reloc.elf`; `recover` reads only that relocated file and refuses an
 unrelocated PRX. The committed database comes from:
 
@@ -143,13 +143,13 @@ Result of the run (the output is byte-identical on a second run, in under a seco
 - 352 functions. Seeds by source (a function can have several): function descriptors 352,
   exports 241, `bl` targets 140. There is no Ghidra source and no entry point (a PRX has none).
   Seven functions are reached by a descriptor only, with no `bl` and no export of their own:
-  `0x011db504`, `0x011dea78`, `0x011deb58`, `0x011e0060`, `0x011e37f8`, `0x011e4df8` and
-  `0x011ed490`.
+  `0x011fb504`, `0x011fea78`, `0x011feb58`, `0x01200060`, `0x012037f8`, `0x01204df8` and
+  `0x0120d490`.
 - 32 import thunks, no slot mismatches, none that no `bl` reaches. They follow the code and load
-  their slots from `0x011fe000`, 4 bytes apart, in import order.
-- One TOC for every descriptor, `0x01209ab0` (the module TOC).
+  their slots from `0x0121e000`, 4 bytes apart, in import order.
+- One TOC for every descriptor, `0x01229ab0` (the module TOC).
 - Jump tables: 2 `bctr` sites, both resolved (14 targets), none unresolved.
-- Code range `0x011d0000..0x011ed718`, text range `0x011d0000..0x011edb18` (code plus thunks);
+- Code range `0x011f0000..0x0120d718`, text range `0x011f0000..0x0120db18` (code plus thunks);
   30,136 of 30,150 text words are owned. The 14 uncovered words are the two jump tables.
 - 177 `sc` sites, all inside functions and all with a resolved syscall number.
 - `libsre_functions.json` is about 43 KB.

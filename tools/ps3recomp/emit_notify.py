@@ -48,7 +48,7 @@ def _invalid(path: Path, detail: str) -> CliError:
 
 def _parse_address(path: Path, where: str, value: object) -> int:
     if not isinstance(value, str) or not ADDRESS_PATTERN.fullmatch(value):
-        raise _invalid(path, "%s: expected a hex address such as 0x011d97e4" % where)
+        raise _invalid(path, "%s: expected a hex address such as 0x011f97e4" % where)
     return int(value, 16)
 
 

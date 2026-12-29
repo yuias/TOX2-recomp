@@ -25,7 +25,7 @@
      "role": "spurs_task", "lowering": "stackfree", "gate": true, "extra_entries": []},
     {"name": "eboot_skin", "container": "eboot", "ea": "0x01027680", "kind": "elf",
      "role": "spurs_task", "lowering": "stackfree", "gate": true, "extra_entries": []},
-    {"name": "libsre_kernel1", "container": "libsre", "ea": "0x011f0380", "kind": "elf",
+    {"name": "libsre_kernel1", "container": "libsre", "ea": "0x01210380", "kind": "elf",
      "role": "spurs_kernel", "lowering": "stackfree", "gate": true,
      "data_ranges": [
        {"start": "0x100", "end": "0x290", "reason": "kernel context, not code"}
@@ -34,27 +34,27 @@
        {"ls": "0x290", "reason": "select-workload address stored at LS 0x1e4; the system service calls it through bisl"},
        {"ls": "0x808", "reason": "exit-to-kernel address stored at LS 0x1e0; policy modules branch to it"}
      ]},
-    {"name": "libsre_kernel2", "container": "libsre", "ea": "0x011f0c00", "kind": "elf",
+    {"name": "libsre_kernel2", "container": "libsre", "ea": "0x01210c00", "kind": "elf",
      "role": "spurs_kernel", "lowering": "stackfree", "gate": true, "extra_entries": []},
-    {"name": "libsre_system_service", "container": "libsre", "ea": "0x011f1480", "kind": "raw",
+    {"name": "libsre_system_service", "container": "libsre", "ea": "0x01211480", "kind": "raw",
      "size": "0x2200", "ls_base": "0xa00", "entry": "0xa00", "role": "spurs_system_service",
      "lowering": "stackfree", "gate": true, "extra_entries": []},
-    {"name": "libsre_taskset_pm", "container": "libsre", "ea": "0x011f3680", "kind": "raw",
+    {"name": "libsre_taskset_pm", "container": "libsre", "ea": "0x01213680", "kind": "raw",
      "size": "0x1e40", "ls_base": "0xa00", "entry": "0xa00", "role": "spurs_policy_module",
      "lowering": "stackfree", "gate": true,
      "extra_entries": [
        {"ls": "0xa70", "reason": "syscall entry stored at LS 0x27c4; tasks call it through bisl"}
      ]},
-    {"name": "libsre_taskset2_exit", "container": "libsre", "ea": "0x011f5500", "kind": "raw",
+    {"name": "libsre_taskset2_exit", "container": "libsre", "ea": "0x01215500", "kind": "raw",
      "size": "0x670", "ls_base": "0x10000", "entry": "0x10000", "role": "exit_handler",
      "lowering": "stackfree", "gate": true, "extra_entries": []},
-    {"name": "libsre_exit_code_plugin", "container": "libsre", "ea": "0x011f5b80", "kind": "raw",
+    {"name": "libsre_exit_code_plugin", "container": "libsre", "ea": "0x01215b80", "kind": "raw",
      "size": "0x710", "ls_base": "0x10000", "entry": "0x10000", "role": "exit_handler",
      "lowering": "stackfree", "gate": true, "extra_entries": []},
-    {"name": "libsre_jobchain_pm1", "container": "libsre", "ea": "0x011f6300", "kind": "raw",
+    {"name": "libsre_jobchain_pm1", "container": "libsre", "ea": "0x01216300", "kind": "raw",
      "size": "0x3e30", "ls_base": "0xa00", "entry": "0xa00", "role": "job_chain_pm",
      "lowering": "stackfree", "gate": true, "extra_entries": []},
-    {"name": "libsre_jobchain_pm2", "container": "libsre", "ea": "0x011fa180", "kind": "raw",
+    {"name": "libsre_jobchain_pm2", "container": "libsre", "ea": "0x0121a180", "kind": "raw",
      "size": "0x3e30", "ls_base": "0xa00", "entry": "0xa00", "role": "job_chain_pm",
      "lowering": "stackfree", "gate": true, "extra_entries": []}
   ]

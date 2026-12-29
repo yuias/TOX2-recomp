@@ -2,9 +2,9 @@
   "schema": 1,
   "image": "libsre_exit_code_plugin",
   "input": {
-    "container_sha256": "4fc712e6967da90a4657cb8893dbaa3b58c27c3fc3a834e3edea07c5ffc2d7ca",
+    "container_sha256": "2954fde964c5d781957a82774885deb9380c213adf7079e9b1862578a53d757a",
     "image_sha256": "46c6cc843880e00fa06092e485335466bb35f580e3c12a1814fca345f449815d",
-    "registry_entry_sha256": "06c8507ae1b983cfafb1e653798b53119a124402d994bd676ae7e2243e3cd48c"
+    "registry_entry_sha256": "93d70b3f642eb94d297a2a950a6b0ab09dbe72121110ed7849c926ebe422ca19"
   },
   "segments": [{"ls": "0x10000", "size": "0x710", "code": true}],
   "entry": "0x10000",

@@ -35,7 +35,7 @@ stores the settings changed in the [debug overlay](runtime.md#debug-overlay); se
 thread the way RPCS3 does and calls the entry function through the generated code. The executable
 must be the one the generated code was made from (SHA-256
 `a1d8a56ce1d6300bff704a43218f1b8b87c80c1e1342929a266e58af4e5891e9`); any other file is a load error.
-It also loads `libsre.reloc.elf`, the relocated firmware SPURS module, at `0x011d0000` (see `--libsre`);
+It also loads `libsre.reloc.elf`, the relocated firmware SPURS module, at `0x011f0000` (see `--libsre`);
 that file comes from a build with `-Pup`, and its SHA-256 is checked the same way.
 The runtime's own log lines carry a `tox2: ` prefix after the `[host]` or `[t XXXXXXXX]` thread
 prefix (the census lines and the register dump of a fatal stop do not).

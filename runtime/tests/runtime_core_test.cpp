@@ -1022,7 +1022,7 @@ void testLibsreLayout() {
 
     const std::uint32_t opd = libsre::kOpdBegin + 8 * 100;
     poke32("descriptor toc", opd + 4, libsre::kToc + 8, "TOC word");
-    poke32("descriptor entry misaligned", opd, libsre::kBase + 0x103, "descriptor 0x012012cc: entry");
+    poke32("descriptor entry misaligned", opd, libsre::kBase + 0x103, "descriptor 0x012212cc: entry");
     poke32("descriptor entry at code end", opd, libsre::kCodeEnd, "4-aligned address in the code");
     poke32("descriptor entry below base", opd, libsre::kBase - 4, "4-aligned address in the code");
     poke32("first descriptor", libsre::kOpdBegin + 4, 0, "TOC word");
@@ -19582,7 +19582,7 @@ void testAbortChild() {
     echoChild("abort child", r);
     CHECK(r.exit_code == 3);
     CHECK(contains(r, "The SPURS is aborted."));  // the console's text mode adds a CR to the line break
-    CHECK(contains(r, "tox2: stop: abort from 0x011d1234 (sysPrxForUser 0x9fb6228e)"));
+    CHECK(contains(r, "tox2: stop: abort from 0x011f1234 (sysPrxForUser 0x9fb6228e)"));
 }
 
 void testCallWithoutSlotChild() {
@@ -19749,7 +19749,7 @@ int abortChild() {
     tox2::installImports(imports, 1);
     auto ctx = std::make_unique<Tox2PpuContext>();
     ctx->gpr[3] = text;
-    ctx->lr = 0x011d1234;
+    ctx->lr = 0x011f1234;
     tox2HleCall(ctx.get(), base, 0);
     return 99;
 }

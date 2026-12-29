@@ -252,7 +252,7 @@ both presets, never into the game directory):
 | --- | --- | --- |
 | `generated/inputs/EBOOT.elf` | The decrypted `EBOOT.BIN` | `-EbootBin` is given |
 | `generated/inputs/libsre.prx` | `dev_flash/sys/external/libsre.sprx`, extracted from the PUP and decrypted | `-Pup` is given |
-| `generated/inputs/libsre.reloc.elf` | `libsre.prx` placed at the guest address `0x011d0000` with its relocations applied (`tox2_decrypt reloc`). `emit` and `recover` read it, and `tox2_game` loads it | `-Pup` is given |
+| `generated/inputs/libsre.reloc.elf` | `libsre.prx` placed at the guest address `0x011f0000` with its relocations applied (`tox2_decrypt reloc`). `emit` and `recover` read it, and `tox2_game` loads it | `-Pup` is given |
 | `generated/inputs/SCE-PS3-SR-R-JPN.TTF` | `dev_flash/data/font/SCE-PS3-SR-R-JPN.TTF`, the firmware's Japanese system font, extracted from the PUP as stored (`tox2_decrypt pup --raw`). The save dialog draws its text with it | `-Pup` is given |
 
 Decryption runs at build time, not at configure time, and again only when an input file or the tool
@@ -294,7 +294,7 @@ when one differs from the pin, and the output pins below catch a real problem.
   `158471fd834f8ea8036136b6aab43cd86c7ba73d79ca30e0af3c0fe0001cf365`, recorded in the `pup` entry
   of `config/target.json`; the CMake build does not enforce the hash of the PUP itself.
 - For `libsre.reloc.elf`: the input `libsre.prx` must match the `libsre_prx` pin, and the base
-  address (`0x011d0000`, a multiple of 64 KiB) comes from the `libsre_reloc_elf` entry. Every
+  address (`0x011f0000`, a multiple of 64 KiB) comes from the `libsre_reloc_elf` entry. Every
   relocation record must apply to bytes that equal the value for the unrelocated, pre-linked file,
   and an unknown relocation type is an error.
 - The output: its size and SHA-256 must match the `eboot_elf`, `libsre_prx`, `libsre_reloc_elf` or
@@ -324,7 +324,7 @@ build uses `dev_flash/sys/external/libsre.sprx`) in the `dev_flash_*` packages o
 same size and SHA-256 check; the build uses it for the font, which is a plain TrueType file. `keys`
 prints how many keys of each type were read, never the keys. `reloc` needs no keys: it reads the
 unrelocated `libsre.prx`, applies the relocations for the base `--base` (`0x`-prefixed hexadecimal, a
-multiple of `0x10000`; the build passes the pinned `0x011d0000`) and prints
+multiple of `0x10000`; the build passes the pinned `0x011f0000`) and prints
 `relocated: <n> relocations (ADDR32 <a>, ADDR16_LO <b>, ADDR16_HI <c>, ADDR16_HA <d>), image <begin>..<end>`
 before the pin check. A successful `self`, `pup` or `reloc` prints
 `<name>: <size> bytes, sha256 <hex>: matches the pin`. Every error is one line that starts with

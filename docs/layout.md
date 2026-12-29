@@ -63,7 +63,7 @@
 | `generated/ppu/spu/` | The C code of the SPU images from `spu-emit`, with the dispatch tables (git-ignored); see [SPU images](emitter.md#spu-images) |
 | `generated/spu/images/` | The SPU images as standalone files with a manifest, from `spu-extract` (git-ignored) |
 | `generated/analysis/spu_objdump/` | The `objdump` listings that `spu-objdump-diff` reads again with `--listing-dir` (git-ignored) |
-| `generated/inputs/` | The decrypted `EBOOT.elf`, `libsre.prx` and `libsre.reloc.elf` (`libsre.prx` relocated to `0x011d0000`) written by the build with `-EbootBin` and `-Pup` (git-ignored) |
+| `generated/inputs/` | The decrypted `EBOOT.elf`, `libsre.prx` and `libsre.reloc.elf` (`libsre.prx` relocated to `0x011f0000`) written by the build with `-EbootBin` and `-Pup` (git-ignored) |
 | `generated/deps/rpcs3/` | The downloaded RPCS3 key files `key_vault.h` and `key_vault.cpp`, one directory per commit (git-ignored) |
 | `build/` | Build output (git-ignored) |
 | `game/` | Suggested place for your own `EBOOT.elf` (git-ignored) |

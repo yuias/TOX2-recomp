@@ -112,7 +112,7 @@ For the committed database `config/libsre_functions.json` (352 functions, see
 - 352 functions, 30,136 instructions, 32 import trampolines, 267 export rows and 384 function
   mappings (the functions plus the trampolines). `--max-unhandled 0` exits with 0.
 - 4 chunks of 84 to 91 functions and 7,371 to 7,644 instructions each, 1.96 MB of C in total. The
-  heaviest function (`0x011d75dc`) has 851 instructions, and `emit` runs in under a second.
+  heaviest function (`0x011f75dc`) has 851 instructions, and `emit` runs in under a second.
 - 2 `switch` statements with 14 cases, 177 system call sites, no traps, 481 direct calls, 450 calls
   of import trampolines, 28 indirect calls and 15 direct tail calls.
 
@@ -207,8 +207,8 @@ other store, so the generated diff is exactly the listed lines.
   "notify_stores": [
     {
       "image": "libsre",
-      "function": "0x011d97e4",
-      "stores": ["0x011d9b3c"],
+      "function": "0x011f97e4",
+      "stores": ["0x011f9b3c"],
       "reason": "why an SPU waits on this store"
     }
   ]

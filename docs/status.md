@@ -27,7 +27,7 @@ because no controller was connected.
 ## What the current run does
 
 The run below was made with the build of commit `e013aa8`. `libsre.prx` of firmware 4.93 is part of the program (see
-[SPU usage](spu.md#where-the-spurs-code-lives)). `tox2_game` loads `libsre.reloc.elf` at `0x011d0000`,
+[SPU usage](spu.md#where-the-spurs-code-lives)). `tox2_game` loads `libsre.reloc.elf` at `0x011f0000`,
 registers its 352 functions for dispatch and binds all 30 `cellSpurs` imports of the game to libsre's
 exported functions. Of the game's 173 imports, 127 have a handler, 30 are bound to libsre and 16 get the
 default handler. The load log says `tox2: hle: 173 imports, 127 with handlers, 30 bound to libsre`, and
@@ -39,7 +39,7 @@ The headless run (`--no-window --seconds 30`; the `game_boot` test uses the same
 - The main thread runs the start-up code, creates the memory container and, from an empty `--hdd-dir`,
   the game's install step copies the three data files (see [Earlier runs](#earlier-runs)). The game
   creates SPURS instance A: libsre creates its semaphores, imports the version 1 SPURS kernel from
-  `0x011f0380`, creates the SPU thread group `SpursTLGraphicsCellSpursKernelGroup` (5 threads, priority
+  `0x01210380`, creates the SPU thread group `SpursTLGraphicsCellSpursKernelGroup` (5 threads, priority
   250, type `0x18`), the lightweight mutex and condition variable, the event queue and the helper threads.
   The creation rule of `sys_ppu_thread_create` (see [Threads](runtime.md#threads)) runs the helper threads
   first. `SpursHdlr0` starts the group and waits in `sys_spu_thread_group_join`.
@@ -244,7 +244,7 @@ These exist and are generic. They came from the project this one was derived fro
 Measured on the executable with the analysis tools, and confirmed by the load log of the runs:
 
 - The images fit the guest memory map: the executable's two loaded segments end at `0x011c6860`,
-  libsre follows at `0x011d0000` and ends at `0x01210000`, and about 238 MiB of the main region
+  libsre is loaded at `0x011f0000` and ends at `0x01230000`, and about 238 MiB of the main region
   (`0x00010000..0x10000000`) remain after them.
 - `.text` is `0x00010240..0x00c8f3d4`, 3,275,877 words. 9,687 words (0.30%) do not decode. The
   committed function database holds 29,196 functions, and the emitter reports no unhandled

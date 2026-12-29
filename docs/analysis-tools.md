@@ -79,11 +79,11 @@ current tools; the `disasm --stats` numbers are from the first measurement of th
 
 libsre (`libsre.prx`) is a PRX, a shared module without sections whose module info (name, version,
 TOC and the export and import tables) sits at the file offset in `p_paddr` of its first program header.
-The tools read it after `tox2_decrypt reloc` has placed it at `0x011d0000` and applied its
+The tools read it after `tox2_decrypt reloc` has placed it at `0x011f0000` and applied its
 relocations (`generated/inputs/libsre.reloc.elf`, see [Decrypting the inputs](building.md#decrypting-the-inputs)):
 
 - `info` takes imports and exports from the module info and prints `module:   cellSre_Library 1.1 toc
-  0x01209ab0`. The summary has a `module_info` object. A PRX has no entry function, so `entry` shows
+  0x01229ab0`. The summary has a `module_info` object. A PRX has no entry function, so `entry` shows
   `func=None` with the module TOC. The pin that it checks is `libsre_reloc_elf` for the relocated file
   and `libsre_prx` for the unrelocated one. The default output file is still
   `generated/analysis/eboot_info.json`, so pass `-o` for libsre.
@@ -180,7 +180,7 @@ Registry fields of one image:
 | Field | Meaning |
 | --- | --- |
 | `name` | Unique, `[a-z][a-z0-9_]*`; used in file names and C symbols (`eboot_spline`, `libsre_taskset_pm`, ...) |
-| `container`, `ea` | `eboot` or `libsre`, and the absolute guest address of the image (libsre at `0x011d0000` plus its offset) |
+| `container`, `ea` | `eboot` or `libsre`, and the absolute guest address of the image (libsre at `0x011f0000` plus its offset) |
 | `kind` | `elf`: LS addresses, entry and code segments come from the SPU ELF (the `PF_X` segments are code). `raw`: `size`, `ls_base` and `entry` (default `ls_base`) are given, and the whole blob is one code segment |
 | `role` | `spurs_kernel`, `spurs_system_service`, `spurs_policy_module`, `spurs_task`, `raw_thread`, `exit_handler` or `job_chain_pm`; informational |
 | `lowering` | How control transfers are emitted. Only `stackfree` exists; any other value is an error (exit 2). `lowering_overrides` (`{"0xLS": "<lowering>"}`) is the per-function form of the same choice |
@@ -339,6 +339,6 @@ status if the syscall table disagrees with its own comments.
 contains paths. `ps3tool.py info` compares the input with the `eboot_elf` entry so analysis
 results are only trusted for the expected build. The file also pins the size, SHA-256 and firmware
 version of `libsre.prx`, and the base address, size and SHA-256 of `libsre.reloc.elf` in the
-`libsre_reloc_elf` entry (the base `0x011d0000` is read by CMake for the build and has its second
+`libsre_reloc_elf` entry (the base `0x011f0000` is read by CMake for the build and has its second
 home in `runtime/src/hle/libsre.h`). `tox2_decrypt` checks these (see
 [Decrypting the inputs](building.md#decrypting-the-inputs)).
