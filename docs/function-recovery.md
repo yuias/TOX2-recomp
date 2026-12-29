@@ -15,8 +15,8 @@ reports coverage. The SPU programs that are embedded in the executable and in li
 
 ```sh
 python tools/ps3tool.py ghidra-export  <elf> --cell --timeout 43200
-python tools/ps3tool.py ghidra-summary <elf> --ghidra generated/ghidra/eboot_ghidra_cell.json -o config/ghidra_summary.json
-python tools/ps3tool.py recover        <elf> -o config/functions.json
+python tools/ps3tool.py ghidra-summary <elf> --ghidra generated/ghidra/eboot_ghidra_cell.json -o config/BLJS10188/ghidra_summary.json
+python tools/ps3tool.py recover        <elf> -o config/BLJS10188/functions.json
 ```
 
 - `ghidra-summary` reduces the large `ghidra-export` JSON to a small file: function starts,
@@ -25,7 +25,7 @@ python tools/ps3tool.py recover        <elf> -o config/functions.json
   the Ghidra version and language, and prints a count for each kind of entry. The summary
   contains addresses and names only, never instruction words.
 - `recover` needs no Ghidra installation. It reads the committed summary
-  (`--ghidra-summary`, default `config/ghidra_summary.json`) and combines it with its own
+  (`--ghidra-summary`, default `config/<title ID>/ghidra_summary.json`) and combines it with its own
   seeds: `bl` targets, function-descriptor (OPD) entries, the entry point, exports and
   extra seeds. It then partitions the code range into functions until the set of functions
   no longer changes. The code range is `.text` plus the executable sections that adjoin it
@@ -61,7 +61,7 @@ function database is not written.
 
 ## Extra seeds
 
-`config/extra_seeds.json` lists function starts that neither Ghidra nor the `bl` scan
+`config/<title ID>/extra_seeds.json` lists function starts that neither Ghidra nor the `bl` scan
 provides:
 
 ```json
@@ -91,15 +91,15 @@ python tools/ps3tool.py ghidra-summary <elf> --ghidra generated/ghidra/eboot_ghi
 python tools/ps3tool.py recover        <elf> --ghidra-summary generated/ghidra/summary_seeded.json -o generated/analysis/functions_seeded.json --report generated/analysis/recovery_report_seeded.json
 ```
 
-Function entries in the seeded summary that are missing from `config/functions.json` are
-candidates for `config/extra_seeds.json` with the reason `ghidra-feedback`. The committed
-`config/ghidra_summary.json` always comes from the base export (entry point and exports as
+Function entries in the seeded summary that are missing from `config/<title ID>/functions.json` are
+candidates for `config/<title ID>/extra_seeds.json` with the reason `ghidra-feedback`. The committed
+`config/<title ID>/ghidra_summary.json` always comes from the base export (entry point and exports as
 the only seeds), so it does not depend on an earlier recovery run.
 
 ## On this executable
 
-`recover` on the pinned *Tales of Xillia 2* executable with the committed summary (re-run with
-the current tools; `config/functions.json` comes out byte-identical, in about 27 s):
+`recover` on the BLJS10188 executable with the committed summary (re-run with
+the current tools; `config/<title ID>/functions.json` comes out byte-identical, in about 27 s):
 
 - 29,196 functions. The seeds, by source (a function can have several): Ghidra 28,962 in `.text`,
   function descriptors 26,911, `bl` targets 12,757, data references 12,136, data pointers 36,
@@ -120,6 +120,14 @@ difference is in the classification of uncovered words (1,386 words of data inst
 239,421 words of code instead of 239,407), because Ghidra's data ranges are missing. The
 function database differs in `input.ghidra_summary_sha256` and in the sources it records.
 
+The North American executable, BLUS31397, was recovered without Ghidra, which the comparison above shows to be
+enough: 29,300 functions, 175 import thunks, all 510 jump tables and all 267 syscall numbers, with the TOCs
+`0x010d6a90` and `0x010e6888`. It has no `ghidra_summary.json`, so its database comes from:
+
+```sh
+python tools/ps3tool.py recover <elf> --no-ghidra -o config/BLUS31397/functions.json
+```
+
 ## On libsre
 
 `libsre.prx` is the firmware SPURS module. The build with `-Pup` relocates it to `0x011f0000` and
@@ -131,9 +139,9 @@ python tools/ps3tool.py recover generated/inputs/libsre.reloc.elf --no-ghidra -o
 ```
 
 - `--no-ghidra`: there is no Ghidra summary for libsre, and the module's own seeds are enough.
-  The committed `config/ghidra_summary.json` belongs to the game executable, so passing it would
+  The committed `config/<title ID>/ghidra_summary.json` belongs to the game executable, so passing it would
   fail the hash check.
-- No extra seeds: the default `config/extra_seeds.json` is the executable's and is not read for a
+- No extra seeds: the default `config/<title ID>/extra_seeds.json` is the executable's and is not read for a
   PRX. `--extra-seeds` still selects a file.
 - The descriptor scan steps by 4 bytes for a PRX (8 for an executable), because libsre's
   function descriptors sit at 4 mod 8.
@@ -166,7 +174,8 @@ python tools/ps3tool.py spu-recover
 It needs neither Ghidra (which has no SPU language) nor a summary: SPU code has no function descriptors and no
 TOC, so every seed comes from the image itself. The inputs are `generated/inputs/EBOOT.elf`,
 `generated/inputs/libsre.reloc.elf` (`--eboot`, `--libsre`, both checked against the pins), and the registry.
-The databases go to `--out` (default `config/spu`) and the report to `--report` (default
+The databases go to `--out` (default: `config/<title ID>/spu` for the images of the executable and
+`config/spu` for those of libsre) and the report to `--report` (default
 `generated/analysis/spu_recovery_report.json`). `--images a,b,...` limits the run. Exit code 1 means that an
 image did not converge within 64 rounds; its database is not written (the images before it are).
 
@@ -209,7 +218,7 @@ image did not converge within 64 rounds; its database is not written (the images
   `computed` table: every value that the mask allows is a target. The table words are data, not code.
 - Registry `data_ranges` and the jump-table words are excluded from the code words that count as unowned.
 
-The database `config/spu/<name>.json` (no instruction words, addresses only) has:
+The database `<name>.json` (no instruction words, addresses only) has:
 
 - `input`: SHA-256 of the container, of the image and of the registry entry. `spu-emit` refuses a database
   whose hashes do not match (exit 3);
@@ -272,33 +281,33 @@ On the pinned inputs (the output is byte-identical on a second run, `16 database
 
 | File | Produced by | Notes |
 | --- | --- | --- |
-| `config/ghidra_summary.json` | `ghidra-summary` on the base `ghidra-export --cell` | Needs Ghidra with the Cell PPU language installed, and the ELF; regenerate when the Ghidra version, language or base seeding changes |
-| `config/extra_seeds.json` | by hand, or from the feedback run | Small and reviewable; edit it directly |
-| `config/functions.json` | `recover -o config/functions.json` | Input for later stages; needs only the ELF and the files above |
+| `config/<title ID>/ghidra_summary.json` | `ghidra-summary` on the base `ghidra-export --cell` | Needs Ghidra with the Cell PPU language installed, and the ELF; regenerate when the Ghidra version, language or base seeding changes |
+| `config/<title ID>/extra_seeds.json` | by hand, or from the feedback run | Small and reviewable; edit it directly |
+| `config/<title ID>/functions.json` | `recover -o config/<title ID>/functions.json` | Input for later stages; needs only the ELF and the files above |
 | `config/libsre_functions.json` | `recover` on `generated/inputs/libsre.reloc.elf` with `--no-ghidra` | The firmware module's database; needs only the relocated file (see "On libsre") |
-| `config/spu_images.json` | by hand | The SPU image registry (see [SPU images](analysis-tools.md#spu-images)); edit it directly, and run `spu-recover` again |
-| `config/spu/<name>.json` | `spu-recover` | One database per SPU image with an LS base (14 files); needs the executable and the relocated libsre (see "On the SPU images") |
+| `config/spu_images.json`, `config/<title ID>/spu_images.json` | by hand | The SPU image registry (see [SPU images](analysis-tools.md#spu-images)); edit it directly, and run `spu-recover` again |
+| `config/spu/<name>.json`, `config/<title ID>/spu/<name>.json` | `spu-recover` | One database per SPU image with an LS base; needs the executable and the relocated libsre (see "On the SPU images") |
 
 None of them contains instruction words or other code bytes. `generated/` is not committed:
 the exports, the seeded export and the report stay local.
 
-Run `recover -o config/functions.json` again whenever the recovery code, the summary, the
+Run `recover -o config/<title ID>/functions.json` again whenever the recovery code, the summary, the
 extra seeds or the name tables change. Two runs on the same inputs write byte-identical
 files, so `git diff config/` shows exactly what the change affected. To rebuild all three
 from scratch:
 
 ```sh
 python tools/ps3tool.py ghidra-export  <elf> --cell --timeout 43200
-python tools/ps3tool.py ghidra-summary <elf> --ghidra generated/ghidra/eboot_ghidra_cell.json -o config/ghidra_summary.json
-python tools/ps3tool.py recover        <elf> -o config/functions.json
+python tools/ps3tool.py ghidra-summary <elf> --ghidra generated/ghidra/eboot_ghidra_cell.json -o config/BLJS10188/ghidra_summary.json
+python tools/ps3tool.py recover        <elf> -o config/BLJS10188/functions.json
 ```
 
-Run `spu-recover` again whenever the SPU recovery code or `config/spu_images.json` changes; it rewrites only
+Run `spu-recover` again, once per release, whenever the SPU recovery code or a registry changes; it rewrites only
 the databases whose content changed.
 
 ## Function database
 
-`config/functions.json` contains:
+`config/<title ID>/functions.json` contains:
 
 - `input`: the ELF SHA-256, the summary SHA-256 (`null` with `--no-ghidra`) and the number
   of extra seeds;

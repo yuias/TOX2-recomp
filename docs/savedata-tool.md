@@ -8,15 +8,15 @@ uses only the standard library. It does four things:
   tool cannot encrypt, rebuild `PARAM.PFD` or export a save back to a PS3.
 - `info` prints the section table and the known fields of a plain `SAVE`.
 - `patch` applies Game Genie codes to a plain `SAVE`.
-- `install` copies a plain save into the runtime's hdd tree as a slot of the Japanese build
-  (`BLJS10188`).
+- `install` copies a plain save into the runtime's hdd tree as a slot of the Japanese or the North
+  American release.
 
 ```sh
 python3 tools/tox2_savetool.py decrypt <save_dir> -o OUT_DIR [--keys DIR] [--secure-file-id HEX]
 python3 tools/tox2_savetool.py info <SAVE> [--json]
 python3 tools/tox2_savetool.py patch --patch FILE --list
 python3 tools/tox2_savetool.py patch <SAVE> [--patch FILE --code NAME [--code NAME ...]] [--raw CODE ...] (-o OUT | --in-place)
-python3 tools/tox2_savetool.py install <plain_dir> --hdd DIR [--slot N] [--names ja|en]
+python3 tools/tox2_savetool.py install <plain_dir> --hdd DIR [--title-id BLJS10188|BLUS31397] [--slot N] [--names ja|en]
 ```
 
 The tool never writes into a source directory. Every command builds its whole output in memory and
@@ -185,8 +185,9 @@ The Japanese and US files have the same codes.
 ## install
 
 `install <plain_dir> --hdd DIR` copies a plain save into `DIR`, the directory that `tox2_game --hdd-dir`
-takes, as `DIR/dev_hdd0/home/00000001/savedata/BLJS10188_SAVE1_<NNN>`.
+takes, as `DIR/dev_hdd0/home/00000001/savedata/<title ID>_SAVE1_<NNN>`.
 
+- `--title-id` names the release that will load the save. The default is `BLJS10188`.
 - `plain_dir` must be a directory (exit 1) without a `PARAM.PFD` (exit 3, run `decrypt` first), with a
   `PARAM.SFO` that parses and a `SAVE` with a valid header (exit 3).
 - `--hdd DIR` must be an existing directory (exit 1). The save root below it is created only after every

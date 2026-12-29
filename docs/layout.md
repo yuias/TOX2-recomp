@@ -44,18 +44,19 @@
 | `tools/tests/ppu_semantics/` | Semantics harness cases and the C generator; see [Semantics harness](emitter.md#semantics-harness) |
 | `tools/tests/spu_semantics/`, `tools/tests/spu_programs/`, `tools/tests/spu_asm.py` | The SPU semantics cases and their C generator, the whole-program SPU tests, and the test assembler for SPU words; see [Semantics harness](emitter.md#semantics-harness) |
 | `runtime/include/tox2/` | Contract headers and inline helpers for generated PPU code (`ppu*.h`) and SPU code (`spu_context.h`, `spu_ops.h`, `spu_fp.h`, `spu_lower_stackfree.h`, `spu_stub.h`) |
-| `config/target.json` | Pinned size and hashes of the target executable (`EBOOT.BIN` and `EBOOT.elf`), of the firmware `libsre.prx` with its firmware version, and of `libsre.reloc.elf` with its base address |
+| `config/target.json` | The supported releases (title ID, and size and hashes of `EBOOT.BIN` and `EBOOT.elf`), and the pinned size and hashes of the firmware `libsre.prx` with its firmware version, and of `libsre.reloc.elf` with its base address |
 | `config/vfs.example.json` | Example VFS configuration for `tox2_game --vfs-config`, placeholder paths only; see [VFS configuration file](virtual-file-system.md#vfs-configuration-file) |
 | `config/nids.json`, `config/lv2_syscalls.json` | FNID and lv2 syscall name tables generated from RPCS3 sources |
-| `config/ghidra_summary.json`, `config/extra_seeds.json`, `config/functions.json` | Ghidra summary, extra function starts and the recovered function database. See [Function recovery](function-recovery.md#function-recovery) |
-| `config/spu_images.json`, `config/spu/` | The registry of the 16 SPU images (eight in the executable, eight in libsre) and the recovered function databases of the 14 that have an LS base, one file per image; see [SPU images](analysis-tools.md#spu-images) and [Function recovery](function-recovery.md#on-the-spu-images) |
-| `config/libsre_functions.json` | The recovered function database of libsre, committed like `config/functions.json`; see [Function recovery](function-recovery.md#on-libsre) |
+| `config/<title ID>/` | The files that belong to the executable of one release (`BLJS10188`, `BLUS31397`). Every tool finds the directory from the hash of the executable |
+| `config/<title ID>/ghidra_summary.json`, `extra_seeds.json`, `functions.json` | Ghidra summary (BLJS10188 only), extra function starts and the recovered function database. See [Function recovery](function-recovery.md#function-recovery) |
+| `config/spu_images.json`, `config/spu/`, and the same names in `config/<title ID>/` | The registry of the 16 SPU images and the recovered function databases, one file per image: the eight images of libsre, and the eight of the executable in `config/<title ID>/`; see [SPU images](analysis-tools.md#spu-images) and [Function recovery](function-recovery.md#on-the-spu-images) |
+| `config/libsre_functions.json` | The recovered function database of libsre, committed like `config/<title ID>/functions.json`; see [Function recovery](function-recovery.md#on-libsre) |
 | `runtime/src/hle/libsre.*` | The libsre layout header (the guest addresses of the relocated image, `kBase` and the others) and the check of a loaded image against it; see [libsre](runtime.md#libsre) |
 | `runtime/src/core/elf_loader.*`, `dispatch.*` | The executable and PRX loaders, and the dispatch tables with one span per loaded image |
 | `runtime/src/spu/` | The SPU runtime in the runtime core: SPU threads and the dispatcher, the MFC, channels and mailboxes, and the SPU census; see [SPU usage](spu.md) |
-| `config/ppu_overrides.json` | The guest functions that hand-written C replaces, each with the SHA-256 of the generated code it was derived from; see [Overrides](emitter.md#overrides) |
+| `config/<title ID>/ppu_overrides.json` | The guest functions that hand-written C replaces, each with the SHA-256 of the generated code it was derived from; see [Overrides](emitter.md#overrides) |
 | `config/ppu_notify_stores.json` | The guest stores that `emit` routes through the reservation table (`tox2NotifyWriteN`), keyed by image and function, each with a reason; see [Notifying stores](emitter.md#notifying-stores) |
-| `runtime/src/ppu_overrides/` | The C sources of those replacements (`tox2_ppu_overrides`, an object library linked into `tox2_game` and the `ppu_link` test), tested by `ppu_overrides`; see [Overrides in use](emitter.md#overrides-in-use) |
+| `runtime/src/ppu_overrides/` | The C sources of those replacements (`tox2_ppu_overrides_<title ID>`, one object library per release; the one of the generated code is linked into `tox2_game` and the `ppu_link` test), tested by `ppu_overrides_<title ID>`. `guest_symbols.h` maps the guest addresses of one release to another; see [Overrides in use](emitter.md#overrides-in-use) |
 | `docs/` | Development documentation |
 | `LICENSE`, `THIRD_PARTY_NOTICES.md` | Licence of this project (0BSD) and notices of third-party components (FFmpeg, GameInput, the RPCS3 key files, Dear ImGui) |
 | `generated/` | Tool output, including `generated/ppu` from `emit` (git-ignored) |

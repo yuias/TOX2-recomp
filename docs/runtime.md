@@ -670,7 +670,9 @@ an SPU ELF32 in guest memory and `sys_spu_image_close` frees it.
 Imports are matched to handlers by module and FNID. The executable of this game has 173 imports from
 17 modules. 127 of them have a handler and 30 (all of `cellSpurs`) are bound to functions that libsre
 exports (the load log says `tox2: hle: 173 imports, 127 with handlers, 30 bound to libsre`). The other
-16 are served by the [default handler](#default-handlers). Behaviour follows
+16 are served by the [default handler](#default-handlers). The North American release imports two more,
+`cellSysutilGetSystemParamInt` (language and enter button) and `cellGameSetParamString`, and both have a
+handler. Behaviour follows
 the RPCS3 function of the same name (`Emu/Cell/Modules/`); each handler file lists its deviations in
 its header comment. `cellAudio` and `cellAtrac` were implemented from a written description of
 RPCS3's behaviour, not from its code (see [Audio](audio.md#clean-room)).
@@ -885,9 +887,9 @@ Deviations from RPCS3 and limits:
 
 - `FixedLoad2` and `FixedSave2` never show a confirmation. RPCS3 asks Yes/No for option NONE, but this game uses
   NONE for its quick save, which the console overwrites without asking.
-- The enter button is circle and the back button is cross, as on a Japanese console. This is fixed for now:
-  `setEnterButtonAssign` in `runtime/src/input/pad_buttons.*` is the only place that would take a setting, and
-  no option or menu calls it.
+- The language and the enter button follow the release: Japanese and circle for BLJS10188, English and cross for
+  BLUS31397 (`kGameReleases` in `runtime/src/game_main.cpp`). The game reads the same two settings through
+  `cellSysutilGetSystemParamInt`. No option or menu changes them.
 - The confirmation for the new-data row of a load list asks `新しいデータを作成しますか？` where RPCS3 shows its
   save text, and the HEAD focus off-by-one of RPCS3 is not copied.
 - Not done: sounds, the clock in the list header, the animated `ICON1.PAM`, the user name, an OPTIONS menu,

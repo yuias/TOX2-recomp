@@ -1,9 +1,10 @@
 # Tales of Xillia 2 / recompiled
 
-Static recompilation of the PS3 title *テイルズ オブ エクシリア2* (*Tales of Xillia 2*, title ID
-BLJS10188) for Windows and for macOS on Apple Silicon, built from your own copy of the game.
+Static recompilation of the PS3 title *Tales of Xillia 2* (*テイルズ オブ エクシリア2*) for Windows and
+for macOS on Apple Silicon, built from your own copy of the game.
 
-Only the Japanese release, BLJS10188, is supported. The North American release, BLUS31397, is not.
+Two releases are supported: the Japanese one, BLJS10188, and the North American one, BLUS31397. The build
+recognises the release from your `EBOOT.BIN`, and the steps are the same for both.
 
 This repository contains no game data, executables, keys or decrypted binaries (see
 [Licence and legal notice](#licence-and-legal-notice)). You supply your own `EBOOT.BIN` and the
@@ -15,6 +16,9 @@ Work in progress. The game's executable, the firmware's SPURS module (`libsre`) 
 are recompiled. The game can be started from the title screen and played, with picture and sound; a
 full play-through has not been checked, and the attract movie is still drawn with a placeholder
 texture. On macOS it has been run from boot into the opening scenes. See [Status](docs/status.md).
+
+The North American release has been run from the title screen into the opening scenes; it has been
+played much less than the Japanese one.
 
 ## Features
 
@@ -73,7 +77,7 @@ the rest with `brew install llvm cmake ninja python ffmpeg`. Install the Vulkan 
 
 ### Game and firmware files
 
-- `EBOOT.BIN` from your own dump of BLJS10188, at `<game-dir>/PS3_GAME/USRDIR/EBOOT.BIN`. `<game-dir>`
+- `EBOOT.BIN` from your own dump of BLJS10188 or BLUS31397, at `<game-dir>/PS3_GAME/USRDIR/EBOOT.BIN`. `<game-dir>`
   is the directory that contains `PS3_GAME`.
 - `PS3UPDAT.PUP` of PS3 system software 4.93 (206197916 bytes, SHA-256
   `158471fd834f8ea8036136b6aab43cd86c7ba73d79ca30e0af3c0fe0001cf365`). Another firmware version is

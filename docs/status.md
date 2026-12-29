@@ -12,8 +12,13 @@ the title screen (see [Components](#components)), and in a windowed run the game
 with picture and sound.
 This is work in progress.
 The code was taken over from an earlier recompilation project of another game and is being pointed
-at *Tales of Xillia 2* (BLJS10188); the parts that this game has not reached have never run against
-its executable.
+at *Tales of Xillia 2*; the parts that this game has not reached have never run against its executable.
+
+Two releases are supported, BLJS10188 (Japan) and BLUS31397 (North America). Everything on this page was measured
+on BLJS10188 unless it says otherwise. BLUS31397 has been run headless from an empty hdd directory through the
+install, the title screen, NEW GAME and the options into the opening battle scene, with English text and cross as
+the enter button, and a save of a North American console loads to the field, where the main menu opens. Saving and
+most of the game have not been checked with that release.
 
 On macOS (Apple Silicon) the same code runs: a Cocoa window, Vulkan on Metal through MoltenVK (the default) or KosmicKrisp (`--vk-driver`), sound
 through CoreAudio and gamepads through GameController.framework (see [Building on macOS](building.md#building-on-macos)).
@@ -249,6 +254,8 @@ Measured on the executable with the analysis tools, and confirmed by the load lo
 - `.text` is `0x00010240..0x00c8f3d4`, 3,275,877 words. 9,687 words (0.30%) do not decode. The
   committed function database holds 29,196 functions, and the emitter reports no unhandled
   instruction form.
+- The images of BLUS31397 end at `0x011e7560`, which is why libsre is not placed directly above the BLJS10188
+  executable.
 - The executable imports 173 functions from 17 modules, all with known names. The runtime has a
   handler for 130 of them and binds the 30 `cellSpurs` functions to libsre (`tox2: hle: 173 imports,
   130 with handlers, 30 bound to libsre`); the other 13 get the default handler (see
