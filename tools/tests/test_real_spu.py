@@ -5,6 +5,7 @@ written to a temporary directory, so the committed databases and the generated t
 """
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -14,14 +15,13 @@ import unittest
 from pathlib import Path
 
 from ps3recomp import spu_emit, spu_recover
-from ps3recomp.info import REPO_ROOT
+from ps3recomp.info import CONFIG_DIR, target_file
 
 _EBOOT = os.environ.get("TOX2_EBOOT_ELF")
 _LIBSRE = os.environ.get("TOX2_LIBSRE_ELF")
 _SKIP_REASON = "TOX2_EBOOT_ELF and TOX2_LIBSRE_ELF must name existing files"
 _AVAILABLE = bool(_EBOOT and _LIBSRE and Path(_EBOOT).is_file() and Path(_LIBSRE).is_file())
 
-_DB_DIR = REPO_ROOT / "config" / "spu"
 # Every registry image is emitted and gated.
 _GATE_IMAGES = [
     "eboot_spline", "eboot_edgelzma", "eboot_bnuscore", "eboot_animation", "eboot_updatematrix",
@@ -144,8 +144,15 @@ def _tables(tree):
     return tables
 
 
+def _database_path(name):
+    if name.startswith("libsre_"):
+        return CONFIG_DIR / "spu" / (name + ".json")
+    sha256 = hashlib.sha256(Path(_EBOOT).read_bytes()).hexdigest()
+    return target_file(sha256, "spu") / (name + ".json")
+
+
 def _database(name):
-    return json.loads((_DB_DIR / (name + ".json")).read_text(encoding="utf-8"))
+    return json.loads(_database_path(name).read_text(encoding="utf-8"))
 
 
 @unittest.skipUnless(_AVAILABLE, _SKIP_REASON)
@@ -281,7 +288,7 @@ class RealSpuDatabaseTest(unittest.TestCase):
             self.assertEqual(sorted(_tree(out)), sorted(n + ".json" for n in _COUNTS))
             for name, data in _tree(out).items():
                 with self.subTest(file=name):
-                    self.assertEqual(data, (_DB_DIR / name).read_bytes())
+                    self.assertEqual(data, _database_path(Path(name).stem).read_bytes())
 
 
 if __name__ == "__main__":

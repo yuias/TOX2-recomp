@@ -178,24 +178,27 @@ func tail(s string, n int) string {
 	return s
 }
 
-// CheckTarget compares the eboot_bin, pup and title_id values of the
+// CheckTargets compares the title_id, eboot_bin and pup values of the
 // config/target.json in dest with the ones built into the launcher. The files
 // are compared by value, so line endings and key order do not matter.
-func CheckTarget(dest string, embedded pins.Target) error {
+func CheckTargets(dest string, embedded []pins.Target) error {
 	data, err := os.ReadFile(filepath.Join(dest, "config", "target.json"))
 	if err != nil {
 		return fmt.Errorf("read the source's target.json: %w", err)
 	}
-	got, err := pins.ParseTarget(data)
+	got, err := pins.ParseTargets(data)
 	if err != nil {
 		return fmt.Errorf("source: %w", err)
 	}
 	var diffs []string
-	if got.TitleID != embedded.TitleID {
-		diffs = append(diffs, fmt.Sprintf("title_id is %q, the launcher expects %q", got.TitleID, embedded.TitleID))
+	if gotIDs, wantIDs := pins.TitleIDs(got), pins.TitleIDs(embedded); gotIDs != wantIDs {
+		diffs = append(diffs, fmt.Sprintf("the title_id values are %s, the launcher expects %s", gotIDs, wantIDs))
+	} else {
+		for i, want := range embedded {
+			diffs = comparePin(diffs, want.TitleID+" eboot_bin", got[i].EbootBin, want.EbootBin)
+		}
+		diffs = comparePin(diffs, "pup", got[0].Pup, embedded[0].Pup)
 	}
-	diffs = comparePin(diffs, "eboot_bin", got.EbootBin, embedded.EbootBin)
-	diffs = comparePin(diffs, "pup", got.Pup, embedded.Pup)
 	if len(diffs) > 0 {
 		return fmt.Errorf("the source's config/target.json differs from the one built into the launcher: %s",
 			strings.Join(diffs, "; "))

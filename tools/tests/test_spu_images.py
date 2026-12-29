@@ -104,7 +104,7 @@ class SpuFixtureTest(unittest.TestCase):
         self.eboot_path = self.write("EBOOT.elf", self.eboot)
         self.libsre_path = self.write("libsre.reloc.elf", self.libsre)
         self.config_path = self.write_json("target.json", {
-            "eboot_elf": {"sha256": sha(self.eboot)},
+            "targets": [{"eboot_elf": {"sha256": sha(self.eboot)}}],
             "libsre_reloc_elf": {"sha256": sha(self.libsre)},
         })
 
@@ -175,7 +175,7 @@ class ElfImageTest(SpuFixtureTest):
         eboot = container_elf({ELF_AT: spu_elf(machine=21)})
         self.eboot_path = self.write("EBOOT.elf", eboot)
         self.config_path = self.write_json("target.json", {
-            "eboot_elf": {"sha256": sha(eboot)},
+            "targets": [{"eboot_elf": {"sha256": sha(eboot)}}],
             "libsre_reloc_elf": {"sha256": sha(self.libsre)}})
         with self.assertRaisesRegex(spu_images.ImageError, "not an SPU ELF") as ctx:
             self.resolve(elf_entry())
@@ -193,7 +193,7 @@ class ElfImageTest(SpuFixtureTest):
         eboot = container_elf({ELF_AT: spu_elf(entry=DATA_LS)})
         self.eboot_path = self.write("EBOOT.elf", eboot)
         self.config_path = self.write_json("target.json", {
-            "eboot_elf": {"sha256": sha(eboot)},
+            "targets": [{"eboot_elf": {"sha256": sha(eboot)}}],
             "libsre_reloc_elf": {"sha256": sha(self.libsre)}})
         with self.assertRaisesRegex(spu_images.ImageError, "entry 0x3100 is not in a code"):
             self.resolve(elf_entry())
@@ -412,7 +412,7 @@ class ContainerPinTest(SpuFixtureTest):
 
     def test_missing_pin(self):
         self.config_path = self.write_json("target.json",
-                                           {"eboot_elf": {"sha256": sha(self.eboot)}})
+                                           {"targets": [{"eboot_elf": {"sha256": sha(self.eboot)}}]})
         with self.assertRaisesRegex(spu_images.CliError, "no libsre_reloc_elf sha256 is pinned") \
                 as ctx:
             self.containers()
@@ -427,7 +427,7 @@ class ContainerPinTest(SpuFixtureTest):
     def test_not_a_ppu_elf(self):
         self.write("EBOOT.elf", b"not an elf")
         self.config_path = self.write_json("target.json", {
-            "eboot_elf": {"sha256": sha(b"not an elf")},
+            "targets": [{"eboot_elf": {"sha256": sha(b"not an elf")}}],
             "libsre_reloc_elf": {"sha256": sha(self.libsre)}})
         with self.assertRaises(spu_images.CliError) as ctx:
             self.containers()
@@ -535,9 +535,14 @@ class CommittedRegistryTest(unittest.TestCase):
         "libsre_jobchain_pm1", "libsre_jobchain_pm2",
     }
 
+    TITLE_ID = "BLJS10188"
+
     @classmethod
     def setUpClass(cls):
-        cls.registry = spu_images.load_registry(REPO_ROOT / "config" / "spu_images.json")
+        cls.paths = [REPO_ROOT / "config" / cls.TITLE_ID / "spu_images.json",
+                     REPO_ROOT / "config" / "spu_images.json"]
+        cls.registry = spu_images.Registry(
+            tuple(e for path in cls.paths for e in spu_images.load_registry(path).images))
 
     def test_sixteen_images(self):
         names = [e.name for e in self.registry.images]
@@ -577,11 +582,16 @@ class CommittedRegistryTest(unittest.TestCase):
         self.assertEqual(len(everything), 16)
 
     def test_no_byte_dumps(self):
-        text = (REPO_ROOT / "config" / "spu_images.json").read_text(encoding="utf-8")
-        self.assertNotIn("\r", text)
-        self.assertNotIn("\0", text)
-        # Hashes belong in function databases, not in the registry.
-        self.assertNotRegex(text, r"[0-9a-f]{64}")
+        for path in self.paths:
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("\r", text)
+            self.assertNotIn("\0", text)
+            # Hashes belong in function databases, not in the registry.
+            self.assertNotRegex(text, r"[0-9a-f]{64}")
+
+
+class CommittedNorthAmericanRegistryTest(CommittedRegistryTest):
+    TITLE_ID = "BLUS31397"
 
 
 if __name__ == "__main__":

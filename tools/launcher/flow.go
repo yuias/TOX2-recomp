@@ -32,7 +32,7 @@ type steps struct {
 	resolvePaths func(gameDir, pup string, interactive, noDialogs bool) (string, string, error)
 	interactive  func() bool
 	hddDir       func() (string, error)
-	check        func(gameDir, pup, hddDir string, t pins.Target, p ui.Progress) []validate.Problem
+	check        func(gameDir, pup, hddDir string, targets []pins.Target, p ui.Progress) (pins.Target, []validate.Problem)
 	resolveWork  func(override string) (workdir.Dir, error)
 	checkSpace   func(d workdir.Dir, gameDir string) error
 	confirm      func(question string) (bool, error)
@@ -45,7 +45,7 @@ type steps struct {
 	xwinLicenseURL  string
 
 	checkout      func(ctx context.Context, git, repo, commit, dest string, env []string) error
-	checkTarget   func(dest string, t pins.Target) error
+	checkTargets  func(dest string, targets []pins.Target) error
 	fetchRepoDeps func(ctx context.Context, src string, d workdir.Dir, p ui.Progress) (string, error)
 
 	detectGameInput  func(msi string) (sysdeps.GameInputStatus, error)
@@ -69,7 +69,7 @@ func newSteps() *steps {
 
 		provision:     toolchain.Provision,
 		checkout:      source.Checkout,
-		checkTarget:   source.CheckTarget,
+		checkTargets:  source.CheckTargets,
 		fetchRepoDeps: build.FetchRepoDeps,
 
 		detectGameInput:  sysdeps.DetectGameInput,
@@ -91,15 +91,15 @@ func newSteps() *steps {
 
 // flow holds the inputs of one run and what the steps have produced so far.
 type flow struct {
-	o      options
-	repo   string // the repository to clone: --source-repo, else the injected one
-	ref    string // the commit to build, lower case
-	target pins.Target
-	tools  []pins.Tool
-	s      *steps
-	out    io.Writer // progress and messages
-	errOut io.Writer // problems that end the run
-	p      ui.Progress
+	o       options
+	repo    string // the repository to clone: --source-repo, else the injected one
+	ref     string // the commit to build, lower case
+	targets []pins.Target
+	tools   []pins.Tool
+	s       *steps
+	out     io.Writer // progress and messages
+	errOut  io.Writer // problems that end the run
+	p       ui.Progress
 
 	// launcherCommit is the commit this launcher was built from, for messages.
 	launcherCommit string
@@ -108,6 +108,7 @@ type flow struct {
 	releasesURL string
 
 	// Set while the run advances.
+	target   pins.Target  // the release of the player's disc
 	work     *workdir.Dir // nil until the work directory is locked
 	logPath  string       // empty until the log file is open
 	warnings []string
@@ -231,9 +232,12 @@ func (f *flow) execute(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if problems := s.check(gameDir, pup, hddDir, f.target, p); len(problems) > 0 {
+	target, problems := s.check(gameDir, pup, hddDir, f.targets, p)
+	if len(problems) > 0 {
 		return &inputsRefusedError{problems}
 	}
+	f.target = target
+	f.say("The disc is %s, %s.", target.Title, target.TitleID)
 
 	// The work directory.
 	d, err := s.resolveWork(f.o.workDir)
@@ -319,7 +323,7 @@ func (f *flow) execute(ctx context.Context) error {
 	if err := s.checkout(ctx, paths.Git, f.repo, f.ref, d.Src(), gitEnv); err != nil {
 		return err
 	}
-	if err := s.checkTarget(d.Src(), f.target); err != nil {
+	if err := s.checkTargets(d.Src(), f.targets); err != nil {
 		return fmt.Errorf("the source checked out at commit %s does not match this launcher (built from commit %s): %w",
 			f.ref, orNone(f.launcherCommit), err)
 	}

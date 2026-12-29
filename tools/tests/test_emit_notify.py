@@ -298,9 +298,9 @@ class EmitCliTest(TempDirTestCase):
         self.report = self.tmp / "report.json"
         self.default_notify = self.tmp / "default_notify.json"
         # The real default files must never leak into a unit test.
-        for name, path in (("DEFAULT_NOTIFY_STORES", self.default_notify),
-                           ("DEFAULT_OVERRIDES", self.tmp / "default_overrides.json")):
-            patcher = mock.patch.object(emit, name, path)
+        for name, value in (("DEFAULT_NOTIFY_STORES", self.default_notify),
+                            ("target_file", lambda sha, leaf: self.tmp / leaf)):
+            patcher = mock.patch.object(emit, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
         self.use(self.original)

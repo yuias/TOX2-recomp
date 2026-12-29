@@ -20,11 +20,9 @@ from .emit_notify import (DEFAULT_NOTIFY_STORES, check_emitted, image_name_of, l
 from .emit_notify import report_section as notify_report_section
 from .emit_output import (ExportRow, FunctionRecord, build_report, func_name, import_name,
                           read_thunk_words, render_trampoline, report_lines, write_output)
-from .emit_overrides import (DEFAULT_OVERRIDES, check_pin, generated_name, load_overrides,
-                             report_section)
-from .ghidra import _load_default_config
-from .info import (EXIT_IO, EXIT_NOT_PPU_ELF, REPO_ROOT, CliError, parse_ppu_elf, read_input,
-                   reject_encrypted)
+from .emit_overrides import check_pin, generated_name, load_overrides, report_section
+from .info import (EXIT_IO, EXIT_NOT_PPU_ELF, REPO_ROOT, CliError, find_title_id,
+                   load_default_config, parse_ppu_elf, read_input, reject_encrypted, target_file)
 from .ppu_flow import CodeImage
 
 EXIT_USAGE = 2
@@ -32,7 +30,6 @@ EXIT_UNHANDLED = 9
 
 PREFIX_PATTERN = re.compile(r"[a-z][a-z0-9]*")
 
-DEFAULT_DB = REPO_ROOT / "config" / "functions.json"
 DEFAULT_OUT = REPO_ROOT / "generated" / "ppu"
 DEFAULT_REPORT = REPO_ROOT / "generated" / "analysis" / "emit_report.json"
 DEFAULT_CENSUS = REPO_ROOT / "generated" / "analysis" / "emit_census.json"
@@ -92,7 +89,8 @@ def _run(args: argparse.Namespace) -> int:
                        "overrides apply to the main executable only")
     data = read_input(args.elf)
     sha256 = hashlib.sha256(data).hexdigest()
-    reject_encrypted(data, sha256, _load_default_config())
+    config = load_default_config()
+    reject_encrypted(data, sha256, config)
     elf = parse_ppu_elf(data)
     # The main executable is always the unprefixed image, so a second image cannot shadow it.
     if cell.is_prx(elf) and not prefix:
@@ -109,7 +107,11 @@ def _run(args: argparse.Namespace) -> int:
     except ElfError as e:
         raise CliError(EXIT_NOT_PPU_ELF, "no code range found: %s" % e)
 
-    db = load_function_db(Path(args.db) if args.db else DEFAULT_DB)
+    db_path = Path(args.db) if args.db else target_file(sha256, "functions.json")
+    if db_path is None:
+        raise CliError(EXIT_USAGE, "SHA-256 %s is not a release in config/target.json; pass --db"
+                       % sha256)
+    db = load_function_db(db_path)
     check_db_matches(db, sha256, text_range, code_range)
     try:
         image = CodeImage.from_elf(elf, code_range)
@@ -125,10 +127,10 @@ def _run(args: argparse.Namespace) -> int:
             print(line)
         return 0
 
-    # A prefixed image never gets the default file, whose addresses belong to the executable.
-    overrides = [] if prefix else load_overrides(
-        Path(args.overrides) if args.overrides else DEFAULT_OVERRIDES,
-        explicit=bool(args.overrides), entries=[fn.entry for fn in db.functions])
+    overrides_path = (Path(args.overrides) if args.overrides
+                      else target_file(sha256, "ppu_overrides.json"))
+    overrides = [] if overrides_path is None else load_overrides(
+        overrides_path, explicit=bool(args.overrides), entries=[fn.entry for fn in db.functions])
     overridden = {o.entry: o for o in overrides}
 
     notify_stores = load_notify_stores(
@@ -171,7 +173,7 @@ def _run(args: argparse.Namespace) -> int:
     exports = collect_exports(elf, db) if prefix else []
     out_dir = Path(args.out) if args.out else DEFAULT_OUT
     summary = write_output(out_dir, sha256, functions, db.thunks, thunk_texts, args.chunks,
-                           prefix, exports)
+                           prefix, exports, find_title_id(config or {}, sha256) or "")
     report = build_report(sha256=sha256, db_sha256=db.file_sha256, stats=stats,
                           functions=functions, thunks=db.thunks, without_toc_save=without_toc_save,
                           summary=summary, overrides=report_section(overrides),
@@ -213,7 +215,7 @@ def _parser() -> argparse.ArgumentParser:
         description="Emit C source for the recovered functions of a decrypted PPU ELF.")
     parser.add_argument("elf", help="decrypted EBOOT.elf, or a relocated PRX with --symbol-prefix")
     parser.add_argument("--db", metavar="PATH",
-                        help="function DB (default: config/functions.json)")
+                        help="function DB (default: config/<title ID>/functions.json)")
     parser.add_argument("--out", metavar="DIR",
                         help="output directory (default: generated/ppu)")
     parser.add_argument("--chunks", type=_positive_int, default=DEFAULT_CHUNKS, metavar="N",
@@ -230,8 +232,8 @@ def _parser() -> argparse.ArgumentParser:
                         help="prefix of every generated file name and global symbol; required "
                              "for a PRX, refused for the main executable")
     parser.add_argument("--overrides", metavar="PATH",
-                        help="guest function override file (default: config/ppu_overrides.json, "
-                             "optional); refused with --symbol-prefix")
+                        help="guest function override file (default: "
+                             "config/<title ID>/ppu_overrides.json, optional); refused with --symbol-prefix")
     parser.add_argument("--notify-stores", metavar="PATH",
                         help="stores that go through the reservation table (default: "
                              "config/ppu_notify_stores.json, optional); entries of other images "

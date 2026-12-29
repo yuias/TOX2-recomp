@@ -14,14 +14,16 @@ from ps3recomp.elf import ElfFile
 from ps3recomp.ppu import decode_range
 from ps3recomp.ppu_flow import CodeImage
 
+from tests.real_inputs import MEASURED_TITLE_ID, measured_eboot
+
 # These tests take most of the suite's time, so CTest runs them as their own entry (tools_unittest_eboot) and sets
 # this variable for the rest of the suite.
 if os.environ.get("TOX2_SKIP_REAL_EBOOT"):
     raise unittest.SkipTest("TOX2_SKIP_REAL_EBOOT is set")
 
-_ELF_PATH = os.environ.get("TOX2_EBOOT_ELF")
+_ELF_PATH = measured_eboot()
 _GHIDRA_JSON = os.environ.get("TOX2_GHIDRA_JSON")
-_COMMITTED_SUMMARY = ghidra_summary.REPO_ROOT / "config" / "ghidra_summary.json"
+_COMMITTED_SUMMARY = ghidra_summary.REPO_ROOT / "config" / MEASURED_TITLE_ID / "ghidra_summary.json"
 
 _IMPORT_COUNTS = [
     ("sys_io", 6), ("cellRtc", 4), ("cellSysmodule", 2), ("sys_fs", 7),
@@ -45,7 +47,7 @@ _VERIFIED_NAMES = [
 
 
 @unittest.skipUnless(_ELF_PATH and Path(_ELF_PATH).is_file(),
-                     "TOX2_EBOOT_ELF is not set or does not name an existing file")
+                     "TOX2_EBOOT_ELF does not name the measured release")
 class RealEbootInfoTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -119,7 +121,7 @@ class RealEbootInfoTest(unittest.TestCase):
 
 
 @unittest.skipUnless(_ELF_PATH and Path(_ELF_PATH).is_file(),
-                     "TOX2_EBOOT_ELF is not set or does not name an existing file")
+                     "TOX2_EBOOT_ELF does not name the measured release")
 class RealEbootProbeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -153,7 +155,7 @@ class RealEbootProbeTest(unittest.TestCase):
 
 
 @unittest.skipUnless(_ELF_PATH and Path(_ELF_PATH).is_file(),
-                     "TOX2_EBOOT_ELF is not set or does not name an existing file")
+                     "TOX2_EBOOT_ELF does not name the measured release")
 class RealEbootDisasmTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -307,7 +309,7 @@ class RealGhidraSummaryTest(unittest.TestCase):
 
 
 @unittest.skipUnless(_ELF_PATH and Path(_ELF_PATH).is_file() and _COMMITTED_SUMMARY.is_file(),
-                     "TOX2_EBOOT_ELF and config/ghidra_summary.json are required")
+                     "TOX2_EBOOT_ELF and the committed ghidra_summary.json are required")
 class RealSeedsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -344,7 +346,7 @@ class RealSeedsTest(unittest.TestCase):
 
 
 @unittest.skipUnless(_ELF_PATH and Path(_ELF_PATH).is_file(),
-                     "TOX2_EBOOT_ELF is not set or does not name an existing file")
+                     "TOX2_EBOOT_ELF does not name the measured release")
 class RealJumpTableTest(unittest.TestCase):
     # Every site resolves; a site that stops resolving is reported per reason (all rel32 tables
     # are placed right after the branch).
@@ -422,7 +424,7 @@ def _recover_result():
 
 
 @unittest.skipUnless(_ELF_PATH and Path(_ELF_PATH).is_file() and _COMMITTED_SUMMARY.is_file(),
-                     "TOX2_EBOOT_ELF and config/ghidra_summary.json are required")
+                     "TOX2_EBOOT_ELF and the committed ghidra_summary.json are required")
 class RealRecoverTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -480,7 +482,7 @@ class RealRecoverTest(unittest.TestCase):
 
 
 @unittest.skipUnless(_ELF_PATH and Path(_ELF_PATH).is_file() and _COMMITTED_SUMMARY.is_file(),
-                     "TOX2_EBOOT_ELF and config/ghidra_summary.json are required")
+                     "TOX2_EBOOT_ELF and the committed ghidra_summary.json are required")
 class RealCoverageTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -525,7 +527,7 @@ class RealCoverageTest(unittest.TestCase):
 
 
 @unittest.skipUnless(_ELF_PATH and Path(_ELF_PATH).is_file() and _COMMITTED_SUMMARY.is_file(),
-                     "TOX2_EBOOT_ELF and config/ghidra_summary.json are required")
+                     "TOX2_EBOOT_ELF and the committed ghidra_summary.json are required")
 class RealSyscallCfgTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -564,7 +566,7 @@ def _emit_census_result():
 
 
 @unittest.skipUnless(_ELF_PATH and Path(_ELF_PATH).is_file(),
-                     "TOX2_EBOOT_ELF is not set or does not name an existing file")
+                     "TOX2_EBOOT_ELF does not name the measured release")
 class RealEmitCensusTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -589,6 +591,10 @@ class RealEmitCensusTest(unittest.TestCase):
 _EMIT_CACHE = []
 
 
+def _without_overrides(sha256, name):
+    return None if name == "ppu_overrides.json" else info.target_file(sha256, name)
+
+
 def _emit_result():
     """One full `emit` run per process into a temporary directory."""
     if not _EMIT_CACHE:
@@ -596,7 +602,8 @@ def _emit_result():
             tmp_path = Path(tmp)
             stdout = io.StringIO()
             # These checks describe the plain emit, without the repository's override file.
-            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(io.StringIO()),                     mock.patch.object(emit, "DEFAULT_OVERRIDES", tmp_path / "no_overrides.json"):
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(io.StringIO()), \
+                    mock.patch.object(emit, "target_file", _without_overrides):
                 code = emit.main([_ELF_PATH, "--out", str(tmp_path / "ppu"),
                                   "--report", str(tmp_path / "report.json"),
                                   "--census-out", str(tmp_path / "census.json"),
@@ -610,7 +617,7 @@ def _emit_result():
 
 
 @unittest.skipUnless(_ELF_PATH and Path(_ELF_PATH).is_file(),
-                     "TOX2_EBOOT_ELF is not set or does not name an existing file")
+                     "TOX2_EBOOT_ELF does not name the measured release")
 class RealEmitTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -650,7 +657,7 @@ class RealEmitTest(unittest.TestCase):
 
 
 @unittest.skipUnless(_ELF_PATH and Path(_ELF_PATH).is_file(),
-                     "TOX2_EBOOT_ELF is not set or does not name an existing file")
+                     "TOX2_EBOOT_ELF does not name the measured release")
 class RealEbootNidTest(unittest.TestCase):
     _VERIFIED = _VERIFIED_NAMES
 

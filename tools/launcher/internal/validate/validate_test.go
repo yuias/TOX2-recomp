@@ -15,7 +15,10 @@ import (
 	"tox2-recomp/tools/launcher/internal/pins"
 )
 
-const testTitleID = "BLJS10188"
+const (
+	testTitleID  = "BLJS10188"
+	otherTitleID = "BLUS31397"
+)
 
 // buildSFO hand-builds a PARAM.SFO with text entries in the given order, laid
 // out like the real files: index, key table, data table with 4-byte aligned
@@ -79,7 +82,7 @@ func writeFile(t *testing.T, path string, data []byte) {
 // game file is involved.
 type fixture struct {
 	gameDir, pup, hddDir string
-	target               pins.Target
+	targets              []pins.Target
 	eboot, pupData       []byte
 }
 
@@ -92,7 +95,10 @@ func newFixture(t *testing.T, root string) *fixture {
 		eboot:   randomBytes(t, 3000),
 		pupData: randomBytes(t, 5000),
 	}
-	f.target = pins.Target{TitleID: testTitleID, EbootBin: pinOf(f.eboot), Pup: pinOf(f.pupData)}
+	f.targets = []pins.Target{
+		{TitleID: otherTitleID, EbootBin: pinOf(randomBytes(t, 3000)), Pup: pinOf(f.pupData)},
+		{TitleID: testTitleID, EbootBin: pinOf(f.eboot), Pup: pinOf(f.pupData)},
+	}
 	writeFile(t, filepath.Join(f.gameDir, "PS3_GAME", "PARAM.SFO"),
 		buildSFO([][2]string{{"CATEGORY", "DG"}, {"TITLE_ID", testTitleID}, {"VERSION", "01.00"}}))
 	writeFile(t, filepath.Join(f.gameDir, "PS3_GAME", "USRDIR", "EBOOT.BIN"), f.eboot)
@@ -103,7 +109,11 @@ func newFixture(t *testing.T, root string) *fixture {
 func (f *fixture) check(t *testing.T) ([]Problem, *recordingProgress) {
 	t.Helper()
 	p := &recordingProgress{}
-	return Check(f.gameDir, f.pup, f.hddDir, f.target, p), p
+	release, problems := Check(f.gameDir, f.pup, f.hddDir, f.targets, p)
+	if len(problems) == 0 && release != f.targets[1] {
+		t.Errorf("release = %+v, want %+v", release, f.targets[1])
+	}
+	return problems, p
 }
 
 // recordingProgress is a ui.Progress that keeps what it was told.
@@ -223,6 +233,18 @@ func TestWrongEbootHash(t *testing.T) {
 		t.Fatalf("problems = %+v, want exactly one", problems)
 	}
 	requireProblem(t, problems, "EBOOT.BIN", "not the BLJS10188 disc executable (it may be a game update)")
+}
+
+// The executable of one release in the folder of another.
+func TestMixedReleases(t *testing.T) {
+	f := newFixture(t, t.TempDir())
+	writeFile(t, filepath.Join(f.gameDir, "PS3_GAME", "PARAM.SFO"),
+		buildSFO([][2]string{{"TITLE_ID", otherTitleID}}))
+	problems, _ := f.check(t)
+	if len(problems) != 1 {
+		t.Fatalf("problems = %+v, want exactly one", problems)
+	}
+	requireProblem(t, problems, "EBOOT.BIN", "belongs to BLJS10188, but the disc is BLUS31397")
 }
 
 func TestWrongPupSize(t *testing.T) {
@@ -347,7 +369,7 @@ func TestAllProblemsReported(t *testing.T) {
 		t.Fatalf("problems = %+v, want 5", problems)
 	}
 	requireProblem(t, problems, "PARAM.SFO", "BLUS12345")
-	requireProblem(t, problems, "EBOOT.BIN", "not the BLJS10188")
+	requireProblem(t, problems, "EBOOT.BIN", "not a supported disc")
 	requireProblem(t, problems, "PS3UPDAT.PUP", "not the firmware 4.93")
 	requireProblem(t, problems, "disc", "contains the save data location")
 	requireProblem(t, problems, "disc", "cannot write")

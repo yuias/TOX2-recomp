@@ -25,8 +25,8 @@ from pathlib import Path
 
 from .info import EXIT_IO, REPO_ROOT, CliError
 from .spu_flow import Flow, SpuCode, const_target, eval_const, flow_of
-from .spu_images import (SCHEMA, SpuImage, write_if_changed, add_input_arguments, load_containers,
-                         load_registry, registry_entry_sha256, resolve_image, select_entries)
+from .spu_images import (SCHEMA, SpuImage, add_input_arguments, database_dir, open_entries,
+                         registry_entry_sha256, resolve_image, write_if_changed)
 from .spu_jumptab import JumpTables, resolve_jump_tables
 
 DEFAULT_MAX_ROUNDS = 64
@@ -401,7 +401,6 @@ def _const_before(code: SpuCode, addr: int, reg: int, labels: frozenset[int],
 
 # --- Dispatchable blocks, database and report ------------------------------------------------
 
-DEFAULT_DB_DIR = REPO_ROOT / "config" / "spu"
 DEFAULT_REPORT = REPO_ROOT / "generated" / "analysis" / "spu_recovery_report.json"
 EXIT_NOT_CONVERGED = 1
 JSON_WIDTH = 110
@@ -679,8 +678,9 @@ def _parser() -> argparse.ArgumentParser:
         description="Recover the functions of the SPU images in the registry and write one function "
                     "database per image (addresses only).")
     add_input_arguments(parser)
-    parser.add_argument("--out", default=str(DEFAULT_DB_DIR),
-                        help="database directory (default: config/spu)")
+    parser.add_argument("--out",
+                        help="database directory (default: config/<title ID>/spu for the images of "
+                             "the executable, config/spu for those of libsre)")
     parser.add_argument("--report", default=str(DEFAULT_REPORT),
                         help="report file (default: generated/analysis/spu_recovery_report.json)")
     return parser
@@ -699,10 +699,7 @@ def main(argv: list[str]) -> int:
     except SystemExit as e:
         return e.code if isinstance(e.code, int) else 2
     try:
-        registry = load_registry(args.registry)
-        entries = select_entries(registry, args.images, include_position_independent=False)
-        containers = load_containers(args.eboot, args.libsre, args.target_config)
-        out_dir = Path(args.out)
+        entries, containers = open_entries(args, include_position_independent=False)
         reports = []
         written = 0
         for entry in entries:
@@ -711,6 +708,7 @@ def main(argv: list[str]) -> int:
             if not rec.result.converged:
                 raise CliError(EXIT_NOT_CONVERGED, "%s: recovery did not converge in %d rounds"
                                % (image.name, rec.result.rounds))
+            out_dir = database_dir(args.out, entry, containers)
             _make_dir(out_dir)
             written += write_if_changed(out_dir / (image.name + ".json"), database_text(rec))
             report = build_report(rec)

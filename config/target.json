@@ -1,8 +1,18 @@
 {
-  "title_id": "BLJS10188",
-  "title": "Tales of Xillia 2",
-  "eboot_bin": {"size": 17594768, "sha256": "d0f551ee674db4edb632c23a77bea0f31b611c9fd8d84d473f2367adf06d5d74"},
-  "eboot_elf": {"size": 17592336, "sha256": "a1d8a56ce1d6300bff704a43218f1b8b87c80c1e1342929a266e58af4e5891e9"},
+  "targets": [
+    {
+      "title_id": "BLJS10188",
+      "title": "Tales of Xillia 2 (Japan)",
+      "eboot_bin": {"size": 17594768, "sha256": "d0f551ee674db4edb632c23a77bea0f31b611c9fd8d84d473f2367adf06d5d74"},
+      "eboot_elf": {"size": 17592336, "sha256": "a1d8a56ce1d6300bff704a43218f1b8b87c80c1e1342929a266e58af4e5891e9"}
+    },
+    {
+      "title_id": "BLUS31397",
+      "title": "Tales of Xillia 2 (North America)",
+      "eboot_bin": {"size": 17729136, "sha256": "e678567206fa4a0b0793b07a8fc115819165965cc6e830b04800789c04a2b8cf"},
+      "eboot_elf": {"size": 17726704, "sha256": "4cde5a8afac7e045e4c7866c509307030166304285687758aa9ad720c4086568"}
+    }
+  ],
   "libsre_prx": {"size": 239344, "sha256": "9e7ee6edc99b1d372686cf927b883b18f19ed4d32d1faf35e214cca4ae0737b6", "firmware": "4.93"},
   "pup": {"firmware": "4.93", "size": 206197916, "sha256": "158471fd834f8ea8036136b6aab43cd86c7ba73d79ca30e0af3c0fe0001cf365"},
   "libsre_reloc_elf": {"base": "0x011f0000", "size": 239344, "sha256": "2954fde964c5d781957a82774885deb9380c213adf7079e9b1862578a53d757a"},

@@ -113,7 +113,7 @@ class EmitCliTest(TempDirTestCase):
         self.out = self.tmp / "out"
         self.report = self.tmp / "report.json"
         # The synthetic DB has none of the entries in the repository's override file.
-        patcher = mock.patch.object(emit, "DEFAULT_OVERRIDES", self.tmp / "no_overrides.json")
+        patcher = mock.patch.object(emit, "target_file", lambda sha, name: self.tmp / ("no_" + name))
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -255,6 +255,16 @@ class EmitCliTest(TempDirTestCase):
         self.assertIn("TOX2_HLE(0);", (self.out / "ppu_imports.c").read_text(encoding="utf-8"))
         sources = (self.out / "sources.cmake").read_text(encoding="utf-8")
         self.assertIn("set(TOX2_PPU_GENERATED_SOURCES\n", sources)
+
+    def test_title_id_of_a_known_release(self):
+        db = self.make_db([(TEXT, [(TEXT, TEXT + 0x1C)])])
+        config = {"targets": [{"title_id": "TEST00001", "eboot_elf": {"sha256": self.sha}}]}
+        with mock.patch.object(emit, "load_default_config", return_value=config):
+            self.assertEqual(self.run_cli(db)[0], 0)
+        self.assertIn('const char kTox2PpuTitleId[] = "TEST00001";\n',
+                      (self.out / "ppu_tables.c").read_text(encoding="utf-8"))
+        self.assertIn('set(TOX2_PPU_GENERATED_TITLE_ID "TEST00001")\n',
+                      (self.out / "sources.cmake").read_text(encoding="utf-8"))
 
     def test_comments_option(self):
         db = self.make_db([(TEXT, [(TEXT, TEXT + 0x1C)])])

@@ -1,7 +1,7 @@
 """SPU image registry and `spu-extract`.
 
-The registry (`config/spu_images.json`) names every SPU program embedded in the executable and in
-libsre. It holds addresses, sizes, entries and roles only; the bytes are read from the pinned
+The registry names every SPU program embedded in the executable (`config/<title ID>/spu_images.json`)
+and in libsre (`config/spu_images.json`). It holds addresses, sizes, entries and roles only; the bytes are read from the pinned
 containers at run time. `resolve_image` turns a registry entry into an `SpuImage`: the image
 bytes, its SHA-256 and its segments with absolute guest addresses.
 """
@@ -17,9 +17,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .elf import ELFCLASS32, EM_SPU, PF_X, ElfError, ElfFile
-from .info import (DEFAULT_CONFIG, EXIT_IO, EXIT_NOT_PPU_ELF, EXIT_PIN_MISMATCH, REPO_ROOT,
-                   CliError, load_config, parse_ppu_elf, pinned_sha, read_input,
-                   reject_encrypted)
+from .info import (CONFIG_DIR, DEFAULT_CONFIG, EXIT_IO, EXIT_NOT_PPU_ELF, EXIT_PIN_MISMATCH,
+                   REPO_ROOT, CliError, load_config, parse_ppu_elf, pinned_shas, read_input,
+                   reject_encrypted, target_file)
 
 SCHEMA = 1
 
@@ -27,7 +27,7 @@ SCHEMA = 1
 EXIT_REGISTRY = 2
 EXIT_BAD_IMAGE = EXIT_NOT_PPU_ELF
 
-DEFAULT_REGISTRY = REPO_ROOT / "config" / "spu_images.json"
+LIBSRE_REGISTRY = CONFIG_DIR / "spu_images.json"
 DEFAULT_EBOOT = REPO_ROOT / "generated" / "inputs" / "EBOOT.elf"
 DEFAULT_LIBSRE = REPO_ROOT / "generated" / "inputs" / "libsre.reloc.elf"
 DEFAULT_EXTRACT_DIR = REPO_ROOT / "generated" / "spu" / "images"
@@ -312,7 +312,7 @@ def parse_registry(doc) -> Registry:
     return Registry(tuple(entries))
 
 
-def load_registry(path: Path | str = DEFAULT_REGISTRY) -> Registry:
+def load_registry(path: Path | str) -> Registry:
     try:
         with open(path, "r", encoding="utf-8") as f:
             doc = json.load(f)
@@ -337,11 +337,11 @@ def load_container(name: str, path: str | Path, config: dict) -> Container:
     data = read_input(str(path))
     sha = hashlib.sha256(data).hexdigest()
     reject_encrypted(data, sha, config)
-    pinned = pinned_sha(config, key)
-    if pinned is None:
+    pinned = pinned_shas(config, key)
+    if not pinned:
         raise CliError(EXIT_PIN_MISMATCH, "%s: no %s sha256 is pinned in the target config"
                        % (path, key))
-    if pinned != sha:
+    if sha not in pinned:
         raise CliError(EXIT_PIN_MISMATCH, "%s: SHA-256 %s does not match the pinned %s value"
                        % (path, sha, key))
     return Container(name, str(path), sha, parse_ppu_elf(data))
@@ -352,6 +352,29 @@ def load_containers(eboot: str | Path, libsre: str | Path,
     config = load_config(Path(config_path))
     return {"eboot": load_container("eboot", eboot, config),
             "libsre": load_container("libsre", libsre, config)}
+
+
+def default_registry(containers: dict[str, Container]) -> Registry:
+    """The images of the given executable, followed by those of libsre."""
+    path = target_file(containers["eboot"].sha256, "spu_images.json")
+    if path is None:
+        raise RegistryError("%s is not a release in config/target.json; pass --registry"
+                            % containers["eboot"].path)
+    return Registry(load_registry(path).images + load_registry(LIBSRE_REGISTRY).images)
+
+
+def database_dir(explicit: str | None, entry: RegistryEntry,
+                 containers: dict[str, Container]) -> Path:
+    """Directory of an image's function database; the default depends on what contains the image."""
+    if explicit is not None:
+        return Path(explicit)
+    if entry.container == "libsre":
+        return CONFIG_DIR / "spu"
+    path = target_file(containers["eboot"].sha256, "spu")
+    if path is None:
+        raise RegistryError("%s is not a release in config/target.json; pass the database directory"
+                            % containers["eboot"].path)
+    return path
 
 
 # --- Image extraction -----------------------------------------------------------------------
@@ -471,18 +494,28 @@ def add_input_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--libsre", default=str(DEFAULT_LIBSRE),
                         help="relocated libsre (default: generated/inputs/libsre.reloc.elf)")
     parser.add_argument("--images", help="comma separated image names")
-    parser.add_argument("--registry", default=str(DEFAULT_REGISTRY),
-                        help="SPU image registry (default: config/spu_images.json)")
+    parser.add_argument("--registry",
+                        help="SPU image registry (default: config/<title ID>/spu_images.json and "
+                             "config/spu_images.json)")
     parser.add_argument("--target-config", default=str(DEFAULT_CONFIG),
                         help="target pin file (default: config/target.json)")
 
 
+def open_entries(args: argparse.Namespace, *, include_position_independent: bool
+                 ) -> tuple[list[RegistryEntry], dict[str, Container]]:
+    """The selected registry entries and the containers they are read from."""
+    registry = load_registry(args.registry) if args.registry else None
+    containers = load_containers(args.eboot, args.libsre, args.target_config)
+    if registry is None:
+        registry = default_registry(containers)
+    return select_entries(registry, args.images,
+                          include_position_independent=include_position_independent), containers
+
+
 def open_images(args: argparse.Namespace, *,
                 include_position_independent: bool) -> list[SpuImage]:
-    registry = load_registry(args.registry)
-    entries = select_entries(registry, args.images,
-                             include_position_independent=include_position_independent)
-    containers = load_containers(args.eboot, args.libsre, args.target_config)
+    entries, containers = open_entries(args,
+                                       include_position_independent=include_position_independent)
     return [resolve_image(e, containers) for e in entries]
 
 

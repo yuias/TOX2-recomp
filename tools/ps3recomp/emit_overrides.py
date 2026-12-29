@@ -15,9 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .emit_output import hexs
-from .info import EXIT_IO, EXIT_NOT_PPU_ELF, REPO_ROOT, CliError
+from .info import EXIT_IO, EXIT_NOT_PPU_ELF, CliError
 
-DEFAULT_OVERRIDES = REPO_ROOT / "config" / "ppu_overrides.json"
 GENERATED_SUFFIX = "_generated"
 
 ENTRY_PATTERN = re.compile(r"0x[0-9a-fA-F]{1,8}")

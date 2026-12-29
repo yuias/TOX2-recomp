@@ -409,7 +409,7 @@ class CommandTest(SpuFixtureTest):
         blob =b"".join(w.to_bytes(4, "big") for w in self.words)
         self.libsre = container_elf({RAW_AT: blob})
         self.libsre_path = self.write("libsre.reloc.elf", self.libsre)
-        self.config_path = self.write_json("target.json", {"eboot_elf": {"sha256": sha(self.eboot)},
+        self.config_path = self.write_json("target.json", {"targets": [{"eboot_elf": {"sha256": sha(self.eboot)}}],
                                                            "libsre_reloc_elf": {"sha256": sha(self.libsre)}})
         self.entry = {"name": "t_table", "container": "libsre", "ea": "0x%x" % (CONTAINER_VA + RAW_AT),
                       "kind": "raw", "size": "0x%x" % len(blob), "ls_base": "0x%x" % BASE,

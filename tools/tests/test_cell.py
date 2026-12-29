@@ -1,4 +1,3 @@
-import os
 import struct
 import unittest
 
@@ -7,6 +6,7 @@ from ps3recomp.elf import ElfError, ElfFile
 
 from tests import elf_fixture as fx
 from tests.elf_fixture import FixtureSection, FixtureSegment, build_elf64_be
+from tests.real_inputs import measured_eboot
 
 
 def _patched(data: bytes, elf: ElfFile, va: int, payload: bytes) -> ElfFile:
@@ -345,14 +345,11 @@ class FindCodeRangeTest(unittest.TestCase):
         self.assertEqual(cell.find_code_range(elf), (0x10000, 0x10080))
 
 
-@unittest.skipUnless(os.environ.get("TOX2_EBOOT_ELF"), "TOX2_EBOOT_ELF is not set")
+@unittest.skipUnless(measured_eboot(), "TOX2_EBOOT_ELF does not name the measured release")
 class RealEbootCellTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        path = os.environ["TOX2_EBOOT_ELF"]
-        if not os.path.isfile(path):
-            raise unittest.SkipTest("TOX2_EBOOT_ELF does not point to a file")
-        cls.elf = ElfFile.from_path(path)
+        cls.elf = ElfFile.from_path(measured_eboot())
 
     def test_text_range(self):
         self.assertEqual(cell.find_text_range(self.elf), (0x00010240, 0x00C8F3D4))

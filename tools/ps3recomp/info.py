@@ -13,7 +13,8 @@ from .elf import EM_PPC64, ELFCLASS64, PF_R, PF_W, PF_X, ElfError, ElfFile, is_s
 from .nids import DEFAULT_NIDS, NidTable, load_nid_table
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_CONFIG = REPO_ROOT / "config" / "target.json"
+CONFIG_DIR = REPO_ROOT / "config"
+DEFAULT_CONFIG = CONFIG_DIR / "target.json"
 DEFAULT_OUTPUT = REPO_ROOT / "generated" / "analysis" / "eboot_info.json"
 
 SCHEMA = 1
@@ -246,10 +247,44 @@ def load_config(path: Path) -> dict:
     return config
 
 
-def pinned_sha(config: dict, key: str) -> str | None:
-    section = config.get(key)
+def _section_sha(owner: dict, key: str) -> str | None:
+    section = owner.get(key)
     sha = section.get("sha256") if isinstance(section, dict) else None
     return sha.lower() if isinstance(sha, str) else None
+
+
+def _targets(config: dict) -> list[dict]:
+    targets = config.get("targets")
+    return [t for t in targets if isinstance(t, dict)] if isinstance(targets, list) else []
+
+
+def pinned_shas(config: dict, key: str) -> list[str]:
+    """Hashes pinned under `key`: one per release for the executables, at most one for the firmware."""
+    owners = _targets(config) if key in ("eboot_bin", "eboot_elf") else [config]
+    return [sha for sha in (_section_sha(owner, key) for owner in owners) if sha is not None]
+
+
+def find_title_id(config: dict, eboot_elf_sha256: str) -> str | None:
+    """Title ID of the release whose decrypted executable has this hash."""
+    for target in _targets(config):
+        if _section_sha(target, "eboot_elf") == eboot_elf_sha256:
+            title_id = target.get("title_id")
+            return title_id if isinstance(title_id, str) else None
+    return None
+
+
+def load_default_config() -> dict | None:
+    """The repository's pin file, or None: commands that only use it to recognise inputs still run."""
+    try:
+        return load_config(DEFAULT_CONFIG)
+    except CliError:
+        return None
+
+
+def target_file(eboot_elf_sha256: str, name: str) -> Path | None:
+    """Path of a per-release file (`config/<title ID>/<name>`), or None for an unknown executable."""
+    title_id = find_title_id(load_default_config() or {}, eboot_elf_sha256)
+    return None if title_id is None else CONFIG_DIR / title_id / name
 
 
 def read_input(path: str) -> bytes:
@@ -261,7 +296,7 @@ def read_input(path: str) -> bytes:
 
 
 def reject_encrypted(data: bytes, sha256: str, config: dict | None) -> None:
-    if is_self(data) or (config is not None and sha256 == pinned_sha(config, "eboot_bin")):
+    if is_self(data) or (config is not None and sha256 in pinned_shas(config, "eboot_bin")):
         raise CliError(EXIT_NOT_PPU_ELF, SELF_HINT)
 
 
@@ -299,14 +334,14 @@ def _run(args: argparse.Namespace) -> int:
     pin = "skipped"
     if config is not None:
         key = pin_key(elf)
-        pinned = pinned_sha(config, key)
-        if pinned is None:
+        pinned = pinned_shas(config, key)
+        if not pinned:
             pin = "unpinned"
             print("note: no %s sha256 is pinned; size=%d sha256=%s\n"
                   "      record them under %s in the target config to pin this input"
                   % (key, len(data), sha256, key), file=sys.stderr)
         else:
-            pin = "verified" if pinned == sha256 else "mismatch"
+            pin = "verified" if sha256 in pinned else "mismatch"
 
     try:
         summary = build_summary(elf, args.elf, len(data), sha256, pin, nid_table)

@@ -177,7 +177,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "tox2-launcher: %v\n", err)
 		return exitFailure
 	}
-	target, err := pins.LoadTarget()
+	targets, err := pins.LoadTargets()
 	if err != nil {
 		fmt.Fprintf(stderr, "tox2-launcher: %v\n", err)
 		return exitFailure
@@ -192,7 +192,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		o:              o,
 		repo:           repo,
 		ref:            strings.ToLower(ref),
-		target:         target,
+		targets:        targets,
 		tools:          tools,
 		s:              newSteps(),
 		out:            stdout,

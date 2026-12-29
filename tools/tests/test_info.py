@@ -37,9 +37,14 @@ class InfoTestBase(unittest.TestCase):
     def write_config(self, elf_sha, bin_sha="0" * 64) -> Path:
         path = self.tmp / "target.json"
         path.write_text(json.dumps({
-            "title_id": "TEST00000",
-            "eboot_bin": {"size": 1, "sha256": bin_sha},
-            "eboot_elf": {"size": len(self.data), "sha256": elf_sha},
+            "targets": [
+                {"title_id": "TEST00000",
+                 "eboot_bin": {"size": 1, "sha256": "e" * 64},
+                 "eboot_elf": {"size": 1, "sha256": elf_sha and "d" * 64}},
+                {"title_id": "TEST00001",
+                 "eboot_bin": {"size": 1, "sha256": bin_sha},
+                 "eboot_elf": {"size": len(self.data), "sha256": elf_sha}},
+            ],
         }), encoding="utf-8")
         return path
 
@@ -203,9 +208,15 @@ class PinTest(InfoTestBase):
 
     def test_default_config_is_repo_target(self):
         config = json.loads(info.DEFAULT_CONFIG.read_text(encoding="utf-8"))
-        self.assertEqual(config["title_id"], "BLJS10188")
-        for key in ("eboot_bin", "eboot_elf"):
-            self.assertRegex(config[key]["sha256"], r"^[0-9a-f]{64}$")
+        self.assertEqual([t["title_id"] for t in config["targets"]], ["BLJS10188", "BLUS31397"])
+        for target in config["targets"]:
+            for key in ("eboot_bin", "eboot_elf"):
+                self.assertRegex(target[key]["sha256"], r"^[0-9a-f]{64}$")
+            # Every release is found by the hash of its executable and brings its own files.
+            functions = info.target_file(target["eboot_elf"]["sha256"], "functions.json")
+            self.assertEqual(functions, info.CONFIG_DIR / target["title_id"] / "functions.json")
+            self.assertTrue(functions.is_file())
+        self.assertIsNone(info.target_file("0" * 64, "functions.json"))
         self.assertRegex(config["libsre_prx"]["sha256"], r"^[0-9a-f]{64}$")
         self.assertEqual(config["libsre_prx"]["size"], 239344)
         self.assertEqual(config["libsre_prx"]["firmware"], "4.93")
@@ -225,8 +236,8 @@ class PrxTest(InfoTestBase):
 
     def write_prx_config(self, key: str, sha: str) -> Path:
         path = self.tmp / "target.json"
-        path.write_text(json.dumps({"eboot_bin": {"sha256": "0" * 64},
-                                    "eboot_elf": {"sha256": "1" * 64},
+        path.write_text(json.dumps({"targets": [{"eboot_bin": {"sha256": "0" * 64},
+                                                 "eboot_elf": {"sha256": "1" * 64}}],
                                     "libsre_prx": {"sha256": "2" * 64},
                                     "libsre_reloc_elf": {"sha256": "3" * 64},
                                     key: {"sha256": sha}}), encoding="utf-8")

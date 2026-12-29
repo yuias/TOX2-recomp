@@ -17,10 +17,11 @@ type FilePin struct {
 	SHA256 string
 }
 
-// Target is the part of config/target.json that the launcher validates the
-// player's inputs against.
+// Target is one supported release: the part of config/target.json that the
+// launcher validates the player's inputs against. Pup is the same for all.
 type Target struct {
 	TitleID  string
+	Title    string
 	EbootBin FilePin
 	Pup      FilePin
 }
@@ -28,10 +29,19 @@ type Target struct {
 //go:embed target.json
 var targetJSON []byte
 
-// LoadTarget returns the target pins embedded in the binary. The embedded file
+// LoadTargets returns the target pins embedded in the binary. The embedded file
 // is a copy of config/target.json, kept in sync by TestTargetJSONMatchesRepo.
-func LoadTarget() (Target, error) {
-	return ParseTarget(targetJSON)
+func LoadTargets() ([]Target, error) {
+	return ParseTargets(targetJSON)
+}
+
+// TitleIDs lists the title IDs for a message: "A", "A and B".
+func TitleIDs(targets []Target) string {
+	ids := make([]string, len(targets))
+	for i, t := range targets {
+		ids[i] = t.TitleID
+	}
+	return strings.Join(ids, " and ")
 }
 
 type filePinJSON struct {
@@ -39,30 +49,40 @@ type filePinJSON struct {
 	SHA256 string `json:"sha256"`
 }
 
-// ParseTarget parses config/target.json. It is also used on the checked-out
+// ParseTargets parses config/target.json. It is also used on the checked-out
 // copy, where values are compared instead of bytes so line endings do not
 // matter. Keys the launcher does not use are ignored.
-func ParseTarget(data []byte) (Target, error) {
+func ParseTargets(data []byte) ([]Target, error) {
 	var raw struct {
-		TitleID  string      `json:"title_id"`
-		EbootBin filePinJSON `json:"eboot_bin"`
-		Pup      filePinJSON `json:"pup"`
+		Targets []struct {
+			TitleID  string      `json:"title_id"`
+			Title    string      `json:"title"`
+			EbootBin filePinJSON `json:"eboot_bin"`
+		} `json:"targets"`
+		Pup filePinJSON `json:"pup"`
 	}
 	if err := json.Unmarshal(data, &raw); err != nil {
-		return Target{}, fmt.Errorf("parse target.json: %w", err)
+		return nil, fmt.Errorf("parse target.json: %w", err)
 	}
-	if raw.TitleID == "" {
-		return Target{}, errors.New("target.json: title_id is missing")
+	if len(raw.Targets) == 0 {
+		return nil, errors.New("target.json: targets is missing or empty")
 	}
-	t := Target{TitleID: raw.TitleID}
-	var err error
-	if t.EbootBin, err = raw.EbootBin.pin("eboot_bin"); err != nil {
-		return Target{}, err
+	pup, err := raw.Pup.pin("pup")
+	if err != nil {
+		return nil, err
 	}
-	if t.Pup, err = raw.Pup.pin("pup"); err != nil {
-		return Target{}, err
+	targets := make([]Target, len(raw.Targets))
+	for i, r := range raw.Targets {
+		if r.TitleID == "" {
+			return nil, fmt.Errorf("target.json: targets[%d].title_id is missing", i)
+		}
+		eboot, err := r.EbootBin.pin(r.TitleID + " eboot_bin")
+		if err != nil {
+			return nil, err
+		}
+		targets[i] = Target{TitleID: r.TitleID, Title: r.Title, EbootBin: eboot, Pup: pup}
 	}
-	return t, nil
+	return targets, nil
 }
 
 func (f filePinJSON) pin(key string) (FilePin, error) {

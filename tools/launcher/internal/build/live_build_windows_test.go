@@ -98,11 +98,11 @@ func liveConfig(t *testing.T) (Config, *workdir.State, *os.File, ui.Progress) {
 	if err := source.Checkout(ctx, paths.Git, repo, commit, d.Src(), toolchain.ChildEnv(d, paths, nil)); err != nil {
 		t.Fatal(err)
 	}
-	target, err := pins.LoadTarget()
+	targets, err := pins.LoadTargets()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := source.CheckTarget(d.Src(), target); err != nil {
+	if err := source.CheckTargets(d.Src(), targets); err != nil {
 		t.Fatal(err)
 	}
 

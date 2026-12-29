@@ -12,8 +12,8 @@ from pathlib import Path
 
 from . import cell
 from .elf import EM_SPU, ELFCLASS32, PF_R, PF_W, PF_X, ElfError, ElfFile
-from .info import (DEFAULT_CONFIG, EXIT_IO, EXIT_NOT_PPU_ELF, REPO_ROOT, CliError,
-                   load_config, parse_ppu_elf, read_input, reject_encrypted)
+from .info import (EXIT_IO, EXIT_NOT_PPU_ELF, REPO_ROOT, CliError, load_default_config,
+                   parse_ppu_elf, read_input, reject_encrypted)
 from .nids import DEFAULT_SYSCALLS, load_syscall_table
 from .ppu import decode
 from .ppu_flow import written_gprs
@@ -175,15 +175,6 @@ def build_probe(main: ElfFile, data: bytes, path: str, sha256: str,
     }
 
 
-def _load_default_config() -> dict | None:
-    # The pin file is only used to recognise the encrypted EBOOT.BIN by hash;
-    # a missing or broken file must not stop the probe.
-    try:
-        return load_config(DEFAULT_CONFIG)
-    except CliError:
-        return None
-
-
 def _resolve_syscall_names(syscalls_arg: str | None) -> dict[int, str]:
     if syscalls_arg is not None:
         return load_syscall_table(Path(syscalls_arg))
@@ -197,7 +188,7 @@ def _resolve_syscall_names(syscalls_arg: str | None) -> dict[int, str]:
 def _run(args: argparse.Namespace) -> int:
     data = read_input(args.elf)
     sha256 = hashlib.sha256(data).hexdigest()
-    reject_encrypted(data, sha256, _load_default_config())
+    reject_encrypted(data, sha256, load_default_config())
     main_elf = parse_ppu_elf(data)
     syscall_names = _resolve_syscall_names(args.syscalls)
 

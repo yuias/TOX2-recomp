@@ -7,8 +7,9 @@ set(TOX2_EBOOT_BIN "" CACHE FILEPATH
 set(TOX2_PUP "" CACHE FILEPATH
   "PS3UPDAT.PUP to extract libsre.prx from (empty: not extracted)")
 
-# Shared by both presets: the decrypted content is identical.
-set(TOX2_INPUTS_DIR "${CMAKE_SOURCE_DIR}/generated/inputs")
+# Shared by both presets: the decrypted content is identical. A checkout that builds more than one release needs one
+# directory for each, because EBOOT.elf has the same name in all of them.
+set(TOX2_INPUTS_DIR "${CMAKE_SOURCE_DIR}/generated/inputs" CACHE PATH "Directory of the decrypted inputs")
 
 # tox2_decrypt: the offline decryption tool for EBOOT.BIN and the firmware's libsre.sprx and Japanese font, its synthetic
 # unit tests, and the build steps that produce generated/inputs. Call after tox2_runtime_add_core() and
@@ -59,9 +60,6 @@ function(tox2_decrypt_add)
   set(target_json "${CMAKE_SOURCE_DIR}/config/target.json")
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${target_json}")
   file(READ "${target_json}" target_text)
-  string(JSON eboot_bin_sha256 GET "${target_text}" eboot_bin sha256)
-  string(JSON eboot_elf_size GET "${target_text}" eboot_elf size)
-  string(JSON eboot_elf_sha256 GET "${target_text}" eboot_elf sha256)
   string(JSON libsre_size GET "${target_text}" libsre_prx size)
   string(JSON libsre_sha256 GET "${target_text}" libsre_prx sha256)
   string(JSON libsre_firmware GET "${target_text}" libsre_prx firmware)
@@ -78,6 +76,32 @@ function(tox2_decrypt_add)
   set(test_dir "${CMAKE_BINARY_DIR}/decrypt_test")
 
   if(NOT TOX2_EBOOT_BIN STREQUAL "")
+    # The release is the one whose pinned hash the file has.
+    if(NOT EXISTS "${TOX2_EBOOT_BIN}")
+      message(FATAL_ERROR "TOX2: TOX2_EBOOT_BIN: ${TOX2_EBOOT_BIN} not found")
+    endif()
+    file(SHA256 "${TOX2_EBOOT_BIN}" eboot_bin_sha256)
+    string(JSON target_count LENGTH "${target_text}" targets)
+    math(EXPR last_target "${target_count} - 1")
+    set(eboot_title_id)
+    set(known_title_ids)
+    foreach(index RANGE ${last_target})
+      string(JSON title_id GET "${target_text}" targets ${index} title_id)
+      string(JSON pinned_sha256 GET "${target_text}" targets ${index} eboot_bin sha256)
+      list(APPEND known_title_ids ${title_id})
+      if(pinned_sha256 STREQUAL eboot_bin_sha256)
+        set(eboot_title_id ${title_id})
+        string(JSON eboot_elf_size GET "${target_text}" targets ${index} eboot_elf size)
+        string(JSON eboot_elf_sha256 GET "${target_text}" targets ${index} eboot_elf sha256)
+      endif()
+    endforeach()
+    if(NOT eboot_title_id)
+      list(JOIN known_title_ids ", " known_title_ids)
+      message(FATAL_ERROR "TOX2: ${TOX2_EBOOT_BIN} (SHA-256 ${eboot_bin_sha256}) is not the disc executable of a "
+        "supported release (${known_title_ids}); it may come from a game update")
+    endif()
+    message(STATUS "TOX2: EBOOT.BIN is ${eboot_title_id}")
+
     set(eboot_args self --keys "${TOX2_RPCS3_KEYS_DIR}" --in "${TOX2_EBOOT_BIN}"
       --expect-size ${eboot_elf_size} --expect-sha256 ${eboot_elf_sha256}
       --expect-input-sha256 ${eboot_bin_sha256})
