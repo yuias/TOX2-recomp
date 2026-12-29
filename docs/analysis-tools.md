@@ -79,18 +79,18 @@ current tools; the `disasm --stats` numbers are from the first measurement of th
 
 libsre (`libsre.prx`) is a PRX, a shared module without sections whose module info (name, version,
 TOC and the export and import tables) sits at the file offset in `p_paddr` of its first program header.
-The tools read it after `tox2_decrypt reloc` has placed it at `0x011d0000` and applied its
+The tools read it after `tox2_decrypt reloc` has placed it at `0x011f0000` and applied its
 relocations (`generated/inputs/libsre.reloc.elf`, see [Decrypting the inputs](building.md#decrypting-the-inputs)):
 
 - `info` takes imports and exports from the module info and prints `module:   cellSre_Library 1.1 toc
-  0x01209ab0`. The summary has a `module_info` object. A PRX has no entry function, so `entry` shows
+  0x01229ab0`. The summary has a `module_info` object. A PRX has no entry function, so `entry` shows
   `func=None` with the module TOC. The pin that it checks is `libsre_reloc_elf` for the relocated file
   and `libsre_prx` for the unrelocated one. The default output file is still
   `generated/analysis/eboot_info.json`, so pass `-o` for libsre.
 - `recover` and `emit` refuse an unrelocated PRX (`PRX with unapplied relocations; pass the file written
   by tox2_decrypt reloc`). The text range is the code plus the 32 import thunks, and the function
   descriptor scan steps by 4 bytes, because libsre's descriptors sit at offsets that are 4 modulo 8.
-  The default `config/extra_seeds.json` belongs to the executable and is not read for a PRX.
+  The default `config/<title ID>/extra_seeds.json` belongs to the executable and is not read for a PRX.
   `recover` needs `--no-ghidra`, and `emit` needs `--symbol-prefix` and `--db config/libsre_functions.json`.
 - `probe`, `disasm` and the Ghidra commands were written for the executable and have not been run on libsre.
 
@@ -158,7 +158,7 @@ python tools/ps3tool.py ghidra-diff   <elf> --ghidra generated/ghidra/eboot_ghid
   that point at decoder bugs. The last two are only recorded.
 
   For this executable, the diff against the export that produced the committed
-  `config/ghidra_summary.json` gave 2,882,572 `match` words, 0 `ghidra_code_we_unknown`, 3
+  `config/<title ID>/ghidra_summary.json` gave 2,882,572 `match` words, 0 `ghidra_code_we_unknown`, 3
   `mnemonic_mismatch` (all `tw` traps) and 9 `operand_mismatch` (`tw` and `ldarx`). These counts
   were recorded when the summary was made.
 - `--strict` makes `ghidra-diff` decode with reserved-bit checking, as `disasm --strict`
@@ -168,9 +168,9 @@ python tools/ps3tool.py ghidra-diff   <elf> --ghidra generated/ghidra/eboot_ghid
 ## SPU images
 
 The game runs SPU code that is embedded as data: eight programs in the executable and eight blobs in
-libsre (see [SPU usage](spu.md)). `config/spu_images.json` is the registry of these 16 images. It holds
-addresses, sizes, entries and roles only; the bytes are read from `generated/inputs/EBOOT.elf` and
-`generated/inputs/libsre.reloc.elf`, which every `spu-*` command checks against the `eboot_elf` and
+libsre (see [SPU usage](spu.md)). The registry of these 16 images is `config/<title ID>/spu_images.json` for
+the executable and `config/spu_images.json` for libsre. It holds addresses, sizes, entries and roles only;
+the bytes are read from `generated/inputs/EBOOT.elf` and `generated/inputs/libsre.reloc.elf`, which every `spu-*` command checks against the `eboot_elf` and
 `libsre_reloc_elf` pins of `config/target.json` (exit 4 on a mismatch). The inputs are the defaults of
 `--eboot` and `--libsre`; `--images a,b,...` selects images by registry name, `--registry` and
 `--target-config` select other files.
@@ -180,7 +180,7 @@ Registry fields of one image:
 | Field | Meaning |
 | --- | --- |
 | `name` | Unique, `[a-z][a-z0-9_]*`; used in file names and C symbols (`eboot_spline`, `libsre_taskset_pm`, ...) |
-| `container`, `ea` | `eboot` or `libsre`, and the absolute guest address of the image (libsre at `0x011d0000` plus its offset) |
+| `container`, `ea` | `eboot` or `libsre`, and the absolute guest address of the image (libsre at `0x011f0000` plus its offset) |
 | `kind` | `elf`: LS addresses, entry and code segments come from the SPU ELF (the `PF_X` segments are code). `raw`: `size`, `ls_base` and `entry` (default `ls_base`) are given, and the whole blob is one code segment |
 | `role` | `spurs_kernel`, `spurs_system_service`, `spurs_policy_module`, `spurs_task`, `raw_thread`, `exit_handler` or `job_chain_pm`; informational |
 | `lowering` | How control transfers are emitted. Only `stackfree` exists; any other value is an error (exit 2). `lowering_overrides` (`{"0xLS": "<lowering>"}`) is the per-function form of the same choice |
@@ -334,11 +334,12 @@ status if the syscall table disagrees with its own comments.
 
 ## Target pin
 
-`config/target.json` records the title ID and the size and SHA-256 of both the encrypted
-`EBOOT.bin` and the decrypted `EBOOT.elf` that the tools were written against. It never
-contains paths. `ps3tool.py info` compares the input with the `eboot_elf` entry so analysis
-results are only trusted for the expected build. The file also pins the size, SHA-256 and firmware
+`config/target.json` lists the supported releases in `targets`: the title ID and the size and SHA-256 of
+both the encrypted `EBOOT.BIN` and the decrypted `EBOOT.elf`. It never contains paths. `ps3tool.py info`
+compares the input with the `eboot_elf` entries so analysis results are only trusted for a known build.
+The hash also decides which `config/<title ID>/` directory the commands take their default files from, so
+no option names the release; an executable that is not listed needs the files as explicit options. The file also pins the size, SHA-256 and firmware
 version of `libsre.prx`, and the base address, size and SHA-256 of `libsre.reloc.elf` in the
-`libsre_reloc_elf` entry (the base `0x011d0000` is read by CMake for the build and has its second
+`libsre_reloc_elf` entry (the base `0x011f0000` is read by CMake for the build and has its second
 home in `runtime/src/hle/libsre.h`). `tox2_decrypt` checks these (see
 [Decrypting the inputs](building.md#decrypting-the-inputs)).

@@ -2,9 +2,9 @@
   "schema": 1,
   "image": "libsre_taskset2_exit",
   "input": {
-    "container_sha256": "4fc712e6967da90a4657cb8893dbaa3b58c27c3fc3a834e3edea07c5ffc2d7ca",
+    "container_sha256": "2954fde964c5d781957a82774885deb9380c213adf7079e9b1862578a53d757a",
     "image_sha256": "301e9daffb1b1bea411f36d70875e391147f6f909a1f53e3e98c30e4bb39732f",
-    "registry_entry_sha256": "b15eeff7c78337baa2762686659479c2aff40139a7491aafd8fa1eafc8ac8bf0"
+    "registry_entry_sha256": "c28d87a210e8a17189ac41fda1aa6fcc7f298860ab22bb77cdea84d633045312"
   },
   "segments": [{"ls": "0x10000", "size": "0x670", "code": true}],
   "entry": "0x10000",

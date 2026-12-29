@@ -11,8 +11,8 @@ from pathlib import Path
 
 from . import cell
 from .elf import ElfError, ElfFile
-from .info import (DEFAULT_CONFIG, EXIT_IO, EXIT_NOT_PPU_ELF, CliError, load_config,
-                   parse_ppu_elf, read_input, reject_encrypted)
+from .info import (EXIT_IO, EXIT_NOT_PPU_ELF, CliError, load_default_config, parse_ppu_elf,
+                   read_input, reject_encrypted)
 from .ppu import bits, decode, decode_range
 from .ppu_format import format_insn
 
@@ -23,15 +23,6 @@ SCHEMA = 1
 TOP_MNEMONICS = 30
 TOP_UNKNOWN = 20
 TOP_REJECTED = 20
-
-
-def _load_default_config() -> dict | None:
-    # The pin file is only used to recognise the encrypted EBOOT.BIN by hash;
-    # a missing or broken file must not stop the disassembler.
-    try:
-        return load_config(DEFAULT_CONFIG)
-    except CliError:
-        return None
 
 
 def _hex_addr(value: str) -> int:
@@ -144,7 +135,7 @@ def _write_json(path: Path, doc: dict) -> None:
 
 def _run(args: argparse.Namespace) -> int:
     data = read_input(args.elf)
-    reject_encrypted(data, hashlib.sha256(data).hexdigest(), _load_default_config())
+    reject_encrypted(data, hashlib.sha256(data).hexdigest(), load_default_config())
     elf = parse_ppu_elf(data)
 
     if args.stats:

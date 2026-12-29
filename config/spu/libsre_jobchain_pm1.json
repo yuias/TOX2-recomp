@@ -2,9 +2,9 @@
   "schema": 1,
   "image": "libsre_jobchain_pm1",
   "input": {
-    "container_sha256": "4fc712e6967da90a4657cb8893dbaa3b58c27c3fc3a834e3edea07c5ffc2d7ca",
+    "container_sha256": "2954fde964c5d781957a82774885deb9380c213adf7079e9b1862578a53d757a",
     "image_sha256": "daa100915addbb6da13036c62d8eed6313a66d6ea5ff60d9ede97b8cd65eb87e",
-    "registry_entry_sha256": "e2ee373dde1ac10b5f669ede15a50adb9d3737e780b270cadba4369cd3cd3cfd"
+    "registry_entry_sha256": "1756e0f562e4dcbf9661d8b94d7b8e0d2075ec45d923f680d9706dd543adc08a"
   },
   "segments": [{"ls": "0xa00", "size": "0x3e30", "code": true}],
   "entry": "0xa00",

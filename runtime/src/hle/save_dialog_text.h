@@ -1,4 +1,4 @@
-// Japanese UI strings of the save data dialogs and the formatting of the texts built from save data. Source files
+// UI strings of the save data dialogs and the formatting of the texts built from save data. Source files
 // are UTF-8, and the strings are plain data, so they live in this one header.
 
 #pragma once
@@ -11,28 +11,81 @@
 
 namespace tox2 {
 
-inline constexpr std::string_view kHeadingSave = "セーブ";
-inline constexpr std::string_view kHeadingLoad = "ロード";
-inline constexpr std::string_view kHeadingDelete = "削除";  // reserved for Delete2
-inline constexpr std::string_view kLegendEnter = "決定";
-inline constexpr std::string_view kLegendBack = "戻る";
-inline constexpr std::string_view kNewDataTitle = "新しいデータ";
-inline constexpr std::string_view kNewDataLine = "新しいデータを作成します";
-inline constexpr std::string_view kEmptyList = "セーブデータがありません";
-inline constexpr std::string_view kConfirmSaveNew = "新しいデータにセーブしますか？";
-// Deliberately not RPCS3's "save this data?" text, which it also shows for a load list's new-data row.
-inline constexpr std::string_view kConfirmLoadNew = "新しいデータを作成しますか？";
-inline constexpr std::string_view kConfirmOverwrite = "このデータに上書きしますか？";
-inline constexpr std::string_view kConfirmLoad = "このデータをロードしますか？";
-inline constexpr std::string_view kConfirmDelete = "このデータを削除しますか？";  // reserved for Delete2
-inline constexpr std::string_view kErrorNoSpace = "空き容量が足りません。";
-inline constexpr std::string_view kErrorNeedSpaceLabel = "必要な空き容量：";  // followed by "N KB"
-inline constexpr std::string_view kErrorFailure = "セーブまたはロードに失敗しました。";
-inline constexpr std::string_view kErrorBroken = "セーブデータが壊れています。";
-inline constexpr std::string_view kErrorNoData = "セーブデータが見つかりません。";
-inline constexpr std::string_view kButtonYes = "はい";
-inline constexpr std::string_view kButtonNo = "いいえ";
+// The strings in one language. The console shows these dialogs in the system language.
+struct SaveDialogText {
+    std::string_view heading_save;
+    std::string_view heading_load;
+    std::string_view heading_delete;  // reserved for Delete2
+    std::string_view legend_enter;
+    std::string_view legend_back;
+    std::string_view new_data_title;
+    std::string_view new_data_line;
+    std::string_view empty_list;
+    std::string_view confirm_save_new;
+    std::string_view confirm_load_new;  // deliberately not RPCS3's "save this data?", which it also shows here
+    std::string_view confirm_overwrite;
+    std::string_view confirm_load;
+    std::string_view confirm_delete;  // reserved for Delete2
+    std::string_view error_no_space;
+    std::string_view error_need_space_label;  // followed by "N KB"
+    std::string_view error_failure;
+    std::string_view error_broken;
+    std::string_view error_no_data;
+    std::string_view button_yes;
+    std::string_view button_no;
+};
+
+inline constexpr SaveDialogText kSaveDialogTextJapanese = {
+        .heading_save = "セーブ",
+        .heading_load = "ロード",
+        .heading_delete = "削除",
+        .legend_enter = "決定",
+        .legend_back = "戻る",
+        .new_data_title = "新しいデータ",
+        .new_data_line = "新しいデータを作成します",
+        .empty_list = "セーブデータがありません",
+        .confirm_save_new = "新しいデータにセーブしますか？",
+        .confirm_load_new = "新しいデータを作成しますか？",
+        .confirm_overwrite = "このデータに上書きしますか？",
+        .confirm_load = "このデータをロードしますか？",
+        .confirm_delete = "このデータを削除しますか？",
+        .error_no_space = "空き容量が足りません。",
+        .error_need_space_label = "必要な空き容量：",
+        .error_failure = "セーブまたはロードに失敗しました。",
+        .error_broken = "セーブデータが壊れています。",
+        .error_no_data = "セーブデータが見つかりません。",
+        .button_yes = "はい",
+        .button_no = "いいえ",
+};
+
+inline constexpr SaveDialogText kSaveDialogTextEnglish = {
+        .heading_save = "Save",
+        .heading_load = "Load",
+        .heading_delete = "Delete",
+        .legend_enter = "Enter",
+        .legend_back = "Back",
+        .new_data_title = "New Data",
+        .new_data_line = "Create new data",
+        .empty_list = "There is no saved data",
+        .confirm_save_new = "Save as new data?",
+        .confirm_load_new = "Create new data?",
+        .confirm_overwrite = "Overwrite this data?",
+        .confirm_load = "Load this data?",
+        .confirm_delete = "Delete this data?",
+        .error_no_space = "There is not enough free space.",
+        .error_need_space_label = "Space needed: ",
+        .error_failure = "Saving or loading failed.",
+        .error_broken = "The saved data is corrupted.",
+        .error_no_data = "The saved data was not found.",
+        .button_yes = "Yes",
+        .button_no = "No",
+};
+
 inline constexpr std::string_view kButtonOk = "OK";
+
+// The strings in use; Japanese until set. Set once before the guest runs.
+const SaveDialogText& saveDialogText();
+void setSaveDialogText(const SaveDialogText& text);
 
 // Decimal units as RPCS3: ceil(bytes / 1000) "N KB"; above 1000 KB, ceil(KB / 1000) "N MB".
 std::string formatSaveSize(std::uint64_t bytes);

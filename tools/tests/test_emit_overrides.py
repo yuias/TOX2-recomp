@@ -31,7 +31,7 @@ class EmitOverridesTest(TempDirTestCase):
         self.report = self.tmp / "report.json"
         self.default_overrides = self.tmp / "default_overrides.json"
         # The real default file must never leak into a unit test.
-        patcher = mock.patch.object(emit, "DEFAULT_OVERRIDES", self.default_overrides)
+        patcher = mock.patch.object(emit, "target_file", lambda sha, name: self.default_overrides)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.db = self.write_db(db_doc(sha=self.sha, text=self.text, functions=[

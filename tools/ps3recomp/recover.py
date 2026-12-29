@@ -13,10 +13,10 @@ from pathlib import Path
 from . import cell
 from .coverage import build_coverage, coverage_lines
 from .elf import ElfError, ElfFile
-from .ghidra import _load_default_config
 from .ghidra_summary import GhidraSummary, load_summary, write_compact_json
 from .info import (EXIT_IO, EXIT_NOT_PPU_ELF, EXIT_PIN_MISMATCH, REPO_ROOT, CliError,
-                   parse_ppu_elf, read_input, reject_encrypted, resolve_nid_table)
+                   load_default_config, parse_ppu_elf, read_input, reject_encrypted,
+                   resolve_nid_table, target_file)
 from .jumptab import JumpTable, UnresolvedJump, make_reader, recover_jump_tables
 from .nids import DEFAULT_SYSCALLS, load_syscall_table
 from .partition import PartitionResult, partition
@@ -31,8 +31,6 @@ GENERATOR = "ps3tool recover"
 
 EXIT_NOT_CONVERGED = 8
 
-DEFAULT_SUMMARY = REPO_ROOT / "config" / "ghidra_summary.json"
-DEFAULT_EXTRA_SEEDS = REPO_ROOT / "config" / "extra_seeds.json"
 DEFAULT_OUTPUT = REPO_ROOT / "generated" / "analysis" / "functions.json"
 DEFAULT_REPORT = REPO_ROOT / "generated" / "analysis" / "recovery_report.json"
 DEFAULT_SEEDS_OUT = REPO_ROOT / "generated" / "analysis" / "ghidra_seeds.txt"
@@ -290,7 +288,7 @@ def _run(args: argparse.Namespace) -> int:
     started = time.monotonic()
     data = read_input(args.elf)
     sha256 = hashlib.sha256(data).hexdigest()
-    reject_encrypted(data, sha256, _load_default_config())
+    reject_encrypted(data, sha256, load_default_config())
     elf = parse_ppu_elf(data)
     if cell.has_unapplied_relocations(elf):
         raise CliError(EXIT_NOT_PPU_ELF, "PRX with unapplied relocations; pass the file written by "
@@ -308,18 +306,19 @@ def _run(args: argparse.Namespace) -> int:
         if args.ghidra_summary is not None:
             summary_path = Path(args.ghidra_summary)
         else:
-            summary_path = DEFAULT_SUMMARY
-            if not summary_path.is_file():
-                raise CliError(EXIT_IO, "Ghidra summary %s not found; create it with "
-                               "`ghidra-summary` or pass --no-ghidra" % summary_path)
+            summary_path = target_file(sha256, "ghidra_summary.json")
+            if summary_path is None or not summary_path.is_file():
+                raise CliError(EXIT_IO, "no Ghidra summary is committed for this file; create one "
+                               "with `ghidra-summary` and pass --ghidra-summary, or pass --no-ghidra")
         summary, summary_sha = _load_summary_checked(summary_path, sha256, text_range)
 
     extra: list[int] = []
     if args.extra_seeds is not None:
         extra = _load_extra_seeds(Path(args.extra_seeds))
-    elif not cell.is_prx(elf) and DEFAULT_EXTRA_SEEDS.is_file():
-        # The default seeds name EBOOT addresses; a PRX must not pick them up.
-        extra = _load_extra_seeds(DEFAULT_EXTRA_SEEDS)
+    else:
+        seeds_file = target_file(sha256, "extra_seeds.json")
+        if seeds_file is not None and seeds_file.is_file():
+            extra = _load_extra_seeds(seeds_file)
 
     nid_table = resolve_nid_table(args.nids)
     # Loaded before the long run so a bad path fails early.
@@ -416,12 +415,12 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("elf", help="decrypted EBOOT.elf, or a PRX relocated by tox2_decrypt reloc")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--ghidra-summary", metavar="PATH",
-                       help="Ghidra summary (default: config/ghidra_summary.json)")
+                       help="Ghidra summary (default: config/<title ID>/ghidra_summary.json)")
     group.add_argument("--no-ghidra", action="store_true",
                        help="do not use a Ghidra summary")
     parser.add_argument("--extra-seeds", metavar="PATH",
-                        help="extra function starts (default: config/extra_seeds.json if it "
-                             "exists)")
+                        help="extra function starts (default: config/<title ID>/extra_seeds.json "
+                             "if it exists)")
     parser.add_argument("--nids", help="FNID -> name table (default: config/nids.json)")
     parser.add_argument("--syscalls", help="lv2 syscall name table "
                         "(default: config/lv2_syscalls.json)")

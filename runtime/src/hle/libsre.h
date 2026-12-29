@@ -14,7 +14,7 @@
 
 namespace tox2::libsre {
 
-inline constexpr std::uint32_t kBase = 0x011D0000;  // segment 0 (link address 0)
+inline constexpr std::uint32_t kBase = 0x011F0000;  // segment 0 (link address 0); above the image of every release
 
 inline constexpr std::uint32_t kCodeEnd = kBase + 0x1D718;    // end of code = first import thunk
 inline constexpr std::uint32_t kThunksEnd = kBase + 0x1DB18;  // end of the 32 thunks
@@ -42,7 +42,7 @@ inline constexpr std::uint32_t kOpdBegin = kBase + 0x30FAC;  // function descrip
 inline constexpr std::uint32_t kOpdEnd = kBase + 0x31AAC;    // 352 of them
 inline constexpr std::uint32_t kToc = kBase + 0x39AB0;
 
-inline constexpr std::uint32_t kImageEnd = 0x01210000;  // 64 KiB-rounded end of the image
+inline constexpr std::uint32_t kImageEnd = 0x01230000;  // 64 KiB-rounded end of the image
 
 // Checks the loaded image (guest memory at `base`, which must be committed over the module) against the
 // constants above: module info name, TOC and table ranges; the TOC word and an in-code, 4-aligned entry

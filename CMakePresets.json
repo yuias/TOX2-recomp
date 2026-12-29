@@ -56,6 +56,12 @@
       "cacheVariables": { "TOX2_RSX_WRITE_WATCH": "OFF" }
     },
     {
+      "name": "release-na",
+      "inherits": "release",
+      "displayName": "Release of a second game release (BLUS31397) next to the one in the release preset",
+      "cacheVariables": { "TOX2_INPUTS_DIR": "${sourceDir}/generated/inputs-na" }
+    },
+    {
       "name": "macos-debug",
       "inherits": "macos-clang",
       "displayName": "macOS Debug",
@@ -73,6 +79,7 @@
     { "name": "release", "configurePreset": "release" },
     { "name": "profile", "configurePreset": "profile" },
     { "name": "release-wwoff", "configurePreset": "release-wwoff" },
+    { "name": "release-na", "configurePreset": "release-na" },
     { "name": "macos-debug", "configurePreset": "macos-debug" },
     { "name": "macos-release", "configurePreset": "macos-release" }
   ],
@@ -84,6 +91,8 @@
     { "name": "profile", "configurePreset": "profile", "output": { "outputOnFailure": true },
       "filter": { "exclude": { "label": "^(run|dumps|eboot)$" } } },
     { "name": "release-wwoff", "configurePreset": "release-wwoff", "output": { "outputOnFailure": true },
+      "filter": { "exclude": { "label": "^(run|dumps|eboot)$" } } },
+    { "name": "release-na", "configurePreset": "release-na", "output": { "outputOnFailure": true },
       "filter": { "exclude": { "label": "^(run|dumps|eboot)$" } } },
     { "name": "macos-debug", "configurePreset": "macos-debug", "output": { "outputOnFailure": true },
       "filter": { "exclude": { "label": "^(run|dumps|eboot)$" } } },

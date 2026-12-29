@@ -723,7 +723,7 @@ class CommandTest(SpuFixtureTest):
         blob = b"".join(w.to_bytes(4, "big") for w in self.words)
         self.libsre = container_elf({RAW_AT: blob})
         self.libsre_path = self.write("libsre.reloc.elf", self.libsre)
-        self.config_path = self.write_json("target.json", {"eboot_elf": {"sha256": sha(self.eboot)},
+        self.config_path = self.write_json("target.json", {"targets": [{"eboot_elf": {"sha256": sha(self.eboot)}}],
                                                            "libsre_reloc_elf": {"sha256": sha(self.libsre)}})
         entry = {"name": "t_table", "container": "libsre", "ea": "0x%x" % (CONTAINER_VA + RAW_AT),
                  "kind": "raw", "size": "0x%x" % len(blob), "ls_base": "0x%x" % BASE, "entry": "0x%x" % BASE,
@@ -764,7 +764,7 @@ class CommandTest(SpuFixtureTest):
         self.assertEqual(before, {p: p.stat().st_mtime_ns for p in [*self.out.iterdir(), self.report]})
 
     def test_container_that_is_not_pinned_exits_4(self):
-        self.write_json("target.json", {"eboot_elf": {"sha256": sha(self.eboot)},
+        self.write_json("target.json", {"targets": [{"eboot_elf": {"sha256": sha(self.eboot)}}],
                                         "libsre_reloc_elf": {"sha256": "0" * 64}})
         code, _, err = self.recover_cli()
         self.assertEqual(code, 4)

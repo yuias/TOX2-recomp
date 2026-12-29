@@ -445,7 +445,7 @@ class CommandTest(base.SpuFixtureTest):
         self.eboot_path = self.write("EBOOT.elf", self.eboot)
         self.libsre_path = self.write("libsre.reloc.elf", self.libsre)
         self.config_path = self.write_json("target.json", {
-            "eboot_elf": {"sha256": base.sha(self.eboot)},
+            "targets": [{"eboot_elf": {"sha256": base.sha(self.eboot)}}],
             "libsre_reloc_elf": {"sha256": base.sha(self.libsre)},
         })
         self.registry_path = self.write_json("registry.json", base.registry_doc(

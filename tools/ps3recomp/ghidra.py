@@ -17,8 +17,8 @@ from pathlib import Path
 
 from . import cell
 from .elf import ElfError, ElfFile
-from .info import (DEFAULT_CONFIG, EXIT_IO, EXIT_NOT_PPU_ELF, EXIT_PIN_MISMATCH, REPO_ROOT,
-                   CliError, load_config, parse_ppu_elf, read_input, reject_encrypted)
+from .info import (EXIT_IO, EXIT_NOT_PPU_ELF, EXIT_PIN_MISMATCH, REPO_ROOT, CliError,
+                   load_default_config, parse_ppu_elf, read_input, reject_encrypted)
 from .ppu import decode
 
 DEFAULT_LANGUAGE = "PowerPC:BE:64:A2ALT-32addr"
@@ -306,15 +306,6 @@ def _run_headless(cmd: list[str], log_dir: Path, timeout: int, failure_hint: str
     return time.monotonic() - started
 
 
-def _load_default_config() -> dict | None:
-    # The pin file is only used to recognise the encrypted EBOOT.BIN by hash;
-    # a missing or broken file must not stop the export.
-    try:
-        return load_config(DEFAULT_CONFIG)
-    except CliError:
-        return None
-
-
 def _require_exec_range(elf: ElfFile, start: int, end: int) -> None:
     for seg in elf.exec_segments():
         if seg.p_vaddr <= start and end <= seg.p_vaddr + seg.p_filesz:
@@ -351,7 +342,7 @@ def _run(args: argparse.Namespace) -> int:
 
     data = read_input(args.elf)
     sha256 = hashlib.sha256(data).hexdigest()
-    reject_encrypted(data, sha256, _load_default_config())
+    reject_encrypted(data, sha256, load_default_config())
     elf = parse_ppu_elf(data)
 
     if args.start is not None:

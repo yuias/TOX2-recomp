@@ -188,7 +188,7 @@ def _table_rows(rows: list[str], empty: str) -> list[str]:
 
 
 def render_tables(sha256: str, entries: Sequence[int], thunks: Sequence[DbThunk],
-                  prefix: str = "", exports: Sequence[ExportRow] = ()) -> str:
+                  prefix: str = "", exports: Sequence[ExportRow] = (), title_id: str = "") -> str:
     mappings = sorted([(e, func_name(e, prefix)) for e in entries]
                       + [(t.addr, import_name(t.addr, prefix)) for t in thunks])
     lines = [banner(sha256).rstrip("\n"), "", '#include "%s"' % prefixed(HEADER_NAME, prefix), "",
@@ -212,14 +212,19 @@ def render_tables(sha256: str, entries: Sequence[int], thunks: Sequence[DbThunk]
                   "const uint32_t %s = %d;" % (table_name("ExportCount", prefix), len(exports)),
                   ""]
     lines.append('const char %s[] = "%s";' % (table_name("ExecutableSha256", prefix), sha256))
+    if not prefix:
+        lines.append('const char %s[] = "%s";' % (table_name("TitleId", prefix), title_id))
     return "\n".join(lines) + "\n"
 
 
-def render_sources(sha256: str, files: Sequence[str], prefix: str = "") -> str:
+def render_sources(sha256: str, files: Sequence[str], prefix: str = "", title_id: str = "") -> str:
     # CMake comments start with '#', so this file cannot use the C-style banner.
     lines = [banner(sha256, "#").rstrip("\n"), "set(%s" % sources_variable(prefix)]
     lines += ['    "${CMAKE_CURRENT_LIST_DIR}/%s"' % name for name in files]
     lines.append(")")
+    if not prefix:
+        # Selects the hand-written overrides, whose guest addresses differ between the releases.
+        lines.append('set(TOX2_PPU_GENERATED_TITLE_ID "%s")' % title_id)
     return "\n".join(lines) + "\n"
 
 
@@ -262,7 +267,7 @@ class OutputSummary:
 def write_output(out_dir: Path, sha256: str, functions: Sequence[FunctionRecord],
                  thunks: Sequence[DbThunk], thunk_texts: Sequence[str],
                  chunk_count: int, prefix: str = "",
-                 exports: Sequence[ExportRow] = ()) -> OutputSummary:
+                 exports: Sequence[ExportRow] = (), title_id: str = "") -> OutputSummary:
     """Write the generated tree; returns the per-chunk figures for the report."""
     entries = [fn.entry for fn in functions]
     plan = plan_chunks([fn.instructions for fn in functions], chunk_count)
@@ -283,9 +288,9 @@ def write_output(out_dir: Path, sha256: str, functions: Sequence[FunctionRecord]
     imports_name = prefixed(IMPORTS_NAME, prefix)
     tables_name = prefixed(TABLES_NAME, prefix)
     files[imports_name] = render_source(sha256, thunk_texts, header)
-    files[tables_name] = render_tables(sha256, entries, thunks, prefix, exports)
+    files[tables_name] = render_tables(sha256, entries, thunks, prefix, exports, title_id)
     files[prefixed(SOURCES_NAME, prefix)] = render_sources(
-        sha256, chunk_files + [imports_name, tables_name], prefix)
+        sha256, chunk_files + [imports_name, tables_name], prefix, title_id)
 
     remove_stale_chunks(out_dir, chunk_files, prefix)
     total = 0

@@ -4,13 +4,15 @@ Builds the game from a player's decrypted disc folder and firmware update file i
 
 ## What it does
 
-`tox2-launcher.exe` builds *Tales of Xillia 2* (BLJS10188) from your own copy of the game and puts the
-result in your game folder. In one run it:
+`tox2-launcher.exe` builds *Tales of Xillia 2* from your own copy of the game and puts the result in
+your game folder. It supports the Japanese release (BLJS10188) and the North American release
+(BLUS31397). In one run it:
 
 1. Asks for the decrypted disc folder (the folder that contains `PS3_GAME`) and for `PS3UPDAT.PUP`, and
    checks both before it downloads anything: the title ID in `PS3_GAME/PARAM.SFO`, and the size and
-   SHA-256 of `PS3_GAME/USRDIR/EBOOT.BIN` and of the PUP. Only the Japanese release and PS3 system
-   software 4.93 are accepted. Your files are opened read-only.
+   SHA-256 of `PS3_GAME/USRDIR/EBOOT.BIN` and of the PUP. The release is recognised from `EBOOT.BIN`,
+   so there is nothing to choose. Only PS3 system software 4.93 is accepted. Your files are opened
+   read-only.
 2. Shows what it will download and asks once for the licences it needs (see
    [Licences](#licences)).
 3. Downloads the build tools into a work directory, fetches the game's source code, and builds the game
@@ -171,8 +173,8 @@ the disk space of the table above until you delete it.
 
 ## Troubleshooting
 
-- **"The inputs cannot be used" (exit code 3).** The message names each problem: another title ID, an
-  `EBOOT.BIN` or PUP that differs from the supported one (for example an encrypted dump, or another
+- **"The inputs cannot be used" (exit code 3).** The message names each problem: a title ID that
+  is not supported, an `EBOOT.BIN` or PUP that differs from the supported one (for example an encrypted dump, or another
   firmware version), a game folder that is not writable, or a `tox2_game.exe` that is still running.
   Fix the problem and run again; nothing was downloaded.
 - **Not enough free disk space.** Free space on the drive named in the message, or choose another

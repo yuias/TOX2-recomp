@@ -391,13 +391,16 @@ void testSaveConfirmText() {
     CHECK(tox2::saveConfirmText("Q?", "T", "S", "D", "Z", "detail") == "Q?\n\nT\nS\nD\nZ\n\ndetail");
     // Empty fields keep their lines.
     CHECK(tox2::saveConfirmText("Q?", "T", "", "D", "Z", "") == "Q?\n\nT\n\nD\nZ\n\n");
-    CHECK(tox2::saveConfirmText(tox2::kConfirmOverwrite, "", "", "", "", "") ==
-          std::string(tox2::kConfirmOverwrite) + "\n\n\n\n\n\n\n");
+    CHECK(tox2::saveConfirmText(tox2::saveDialogText().confirm_overwrite, "", "", "", "", "") ==
+          std::string(tox2::saveDialogText().confirm_overwrite) + "\n\n\n\n\n\n\n");
 }
 
 void testSaveErrorText() {
     const auto no_space = tox2::saveErrorText(-1, 12, "");
     CHECK(no_space.has_value() && *no_space == "空き容量が足りません。\n\n必要な空き容量：12 KB");
+    tox2::setSaveDialogText(tox2::kSaveDialogTextEnglish);
+    CHECK(tox2::saveErrorText(-1, 12, "") == "There is not enough free space.\n\nSpace needed: 12 KB");
+    tox2::setSaveDialogText(tox2::kSaveDialogTextJapanese);
     const auto failure = tox2::saveErrorText(-2, 0, "");
     CHECK(failure.has_value() && *failure == "セーブまたはロードに失敗しました。");
     const auto broken = tox2::saveErrorText(-3, 0, "");

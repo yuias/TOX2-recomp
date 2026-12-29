@@ -89,12 +89,12 @@ func TestLiveCheckoutRepo(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(d.Src(), "externals", "imgui", "LICENSE.txt")); err != nil {
 		t.Errorf("submodule file: %v", err)
 	}
-	target, err := pins.LoadTarget()
+	targets, err := pins.LoadTargets()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := CheckTarget(d.Src(), target); err != nil {
-		t.Errorf("CheckTarget: %v", err)
+	if err := CheckTargets(d.Src(), targets); err != nil {
+		t.Errorf("CheckTargets: %v", err)
 	}
 
 	// A second call keeps the checkout and needs no network.

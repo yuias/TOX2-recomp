@@ -4,7 +4,7 @@
 `emit`, then a build with `-GeneratedDir`:
 
 ```sh
-python tools/ps3tool.py recover <elf> -o config/functions.json
+python tools/ps3tool.py recover <elf> -o config/BLJS10188/functions.json
 python tools/ps3tool.py emit    <elf> --chunks 256 --out generated/ppu --max-unhandled 0
 pwsh -NoProfile -File tools/build.ps1 -Preset release -GeneratedDir generated/ppu -Test
 ```
@@ -18,7 +18,7 @@ is emitted as a second tree with its own symbol prefix; see [A PRX module (libsr
 The SPU programs of the game and of libsre are emitted by a third command, `spu-emit`; see
 [SPU images](#spu-images). A build with `-GeneratedDir` needs all three trees.
 
-`emit` reads the function database (`--db`, default `config/functions.json`), checks that it
+`emit` reads the function database (`--db`, default `config/<title ID>/functions.json`), checks that it
 matches the ELF's hash and code range, and emits every function of the database as one C
 function named `fn_<address>`. Branches inside a function become labels `L_<address>` and
 `goto`, and resolved jump tables become `switch`. Direct calls are C calls, tail calls are
@@ -112,7 +112,7 @@ For the committed database `config/libsre_functions.json` (352 functions, see
 - 352 functions, 30,136 instructions, 32 import trampolines, 267 export rows and 384 function
   mappings (the functions plus the trampolines). `--max-unhandled 0` exits with 0.
 - 4 chunks of 84 to 91 functions and 7,371 to 7,644 instructions each, 1.96 MB of C in total. The
-  heaviest function (`0x011d75dc`) has 851 instructions, and `emit` runs in under a second.
+  heaviest function (`0x011f75dc`) has 851 instructions, and `emit` runs in under a second.
 - 2 `switch` statements with 14 cases, 177 system call sites, no traps, 481 direct calls, 450 calls
   of import trampolines, 28 indirect calls and 15 direct tail calls.
 
@@ -135,7 +135,7 @@ all of them, with no run-time cost. The override file names the functions, and `
 }
 ```
 
-`emit --overrides PATH` reads the file. The default is `config/ppu_overrides.json`; a missing default
+`emit --overrides PATH` reads the file. The default is `config/<title ID>/ppu_overrides.json`; a missing default
 file means no overrides, and without overrides the output is byte-identical to what it would be without
 this feature. A missing file named with `--overrides` is an I/O error (exit 1). The option cannot be
 combined with `--symbol-prefix` (exit 2), and a prefixed image never reads the default file.
@@ -159,6 +159,15 @@ them, and the linker reports a function with an entry but no source (undefined `
 source without an entry (defined twice).
 
 ### Overrides in use
+
+The addresses below are those of BLJS10188. The North American executable has the same functions at other
+addresses, so the sources and their test are written once, with the BLJS10188 names, and
+`runtime/src/ppu_overrides/guest_symbols.h` maps those names, the call-site addresses and the TOC offsets to
+the other release. The build compiles them once per release (`TOX2_TARGET_<title ID>`) and links the variant
+that the generated tree names (`TOX2_PPU_GENERATED_TITLE_ID` in its `sources.cmake`). To derive the entries for
+another release, compare the emitted bodies: the ATRAC and DLC functions differ only by a constant address
+offset and two TOC offsets, and the entry of a HUD task is the function descriptor in the TOC slot before the
+slot of its name string.
 
 `runtime/src/ppu_overrides/dlc_check.c` replaces the save DLC check (`0x00523fb8`). After a save is read, the
 original expands the save's set of DLC items (section `SAVE_DATA_ID_ITEM_DATA_MANAGER`, offset `0x3000`) and returns
@@ -207,8 +216,8 @@ other store, so the generated diff is exactly the listed lines.
   "notify_stores": [
     {
       "image": "libsre",
-      "function": "0x011d97e4",
-      "stores": ["0x011d9b3c"],
+      "function": "0x011f97e4",
+      "stores": ["0x011f9b3c"],
       "reason": "why an SPU waits on this store"
     }
   ]
@@ -245,7 +254,8 @@ of the taskset and job-chain initialisers write other objects and stay plain.
 
 ## SPU images
 
-`spu-emit` turns the committed SPU function databases (`config/spu/<name>.json`, written by `spu-recover`; see
+`spu-emit` turns the committed SPU function databases (`config/<title ID>/spu/<name>.json` for the executable,
+`config/spu/<name>.json` for libsre, written by `spu-recover`; see
 [Function recovery](function-recovery.md#on-the-spu-images)) and the image bytes into C source. It is the
 third emit command of a build; the registry, the databases and the inputs are the ones of the other `spu-*`
 commands (see [SPU images](analysis-tools.md#spu-images)):
@@ -255,7 +265,7 @@ python tools/ps3tool.py spu-emit --eboot generated/inputs/EBOOT.elf --libsre gen
 ```
 
 `--out` defaults to `generated/ppu/spu` (git-ignored), the directory that `-GeneratedDir generated/ppu` makes
-CMake read. `--db-dir` (default `config/spu`) selects the databases, `--images a,b,...` a subset, `--report`
+CMake read. `--db-dir` (default: the two committed directories) selects the databases, `--images a,b,...` a subset, `--report`
 the report (default `generated/analysis/spu_emit_report.json`) and `--comments` annotates the code with the
 disassembly. `spu-emit` refuses a database whose recorded hashes do not match the image (exit 3). The
 output is deterministic and a file is only rewritten when its content changes, so a second run prints

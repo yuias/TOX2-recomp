@@ -21,6 +21,7 @@
 #include "core/log.h"
 #include "core/threads.h"
 #include "lv2/sys_sync.h"
+#include "ppu_overrides/guest_symbols.h"
 #include "tox2/field_hud.h"
 #include "tox2/ppu_context.h"
 

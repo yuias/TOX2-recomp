@@ -179,6 +179,12 @@ function(tox2_spu_add_lzma_inflate_test)
     return()
   endif()
 
+  # The item's place in TLFILE.TLDAT is that of BLJS10188. The LZMA image is the same in every release.
+  if(NOT TOX2_PPU_GENERATED_TITLE_ID STREQUAL "BLJS10188")
+    message(STATUS "TOX2: spu_lzma_inflate test not registered (its data item is in BLJS10188)")
+    return()
+  endif()
+
   add_executable(tox2_spu_lzma_inflate_test runtime/tests/spu_lzma_inflate_test.cpp)
   target_compile_options(tox2_spu_lzma_inflate_test PRIVATE ${TOX2_ARCH_FLAGS} -Wall -Wextra)
   target_link_libraries(tox2_spu_lzma_inflate_test PRIVATE tox2_spu_generated tox2_runtime_core tox2_crypto)

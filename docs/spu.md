@@ -5,7 +5,7 @@ code (see [Emitting C](emitter.md#spu-images)) and run on host threads, one per 
 how the game uses the SPUs, measured from the executable, from libsre and from headless runs, then how
 the runtime runs them and what a run reaches today. Addresses are guest addresses in the pinned
 `EBOOT.elf`, or in the relocated `libsre.reloc.elf` where the text says so (libsre sits at
-`0x011d0000`).
+`0x011f0000`).
 
 ## SPU images
 
@@ -39,20 +39,20 @@ in libsre (see [Where the SPURS code lives](#where-the-spurs-code-lives)).
 
 The game's `cellSpurs` imports resolve to the firmware module `libsre.prx` (`cellSre_Library` 1.1,
 firmware 4.93). It contains the PPU side of SPURS, which the runtime now recompiles and runs, and the
-SPU programs that SPURS loads, which are embedded as data. The build relocates it to `0x011d0000`
+SPU programs that SPURS loads, which are embedded as data. The build relocates it to `0x011f0000`
 (see [Decrypting the inputs](building.md#decrypting-the-inputs)), and the addresses below are in
 that image. Each program is referenced by the PPU code: libsre imports the kernel with
 `sys_spu_image_import` and hands the others to the SPURS kernel as workload modules.
 
 | Address | Size | What | LS base / entry | Used by |
 | --- | --- | --- | --- | --- |
-| `0x011f0380` | ELF, one `0x780` byte segment | SPURS kernel, version 1 (`spurs_kernel_executable.elf`) | `0x100` / `0x818` | `cellSpursInitializeWithAttribute` when the attribute flag `0x4` is clear (this game) |
-| `0x011f0c00` | ELF, one `0x790` byte segment | SPURS kernel, version 2 (`spurs_kernel2_executable.elf`) | `0x100` / `0x848` | the same call with the flag set; not imported by this game |
-| `0x011f1480` | `0x2200` | system service module | `0xa00` | SPURS instance setup (its address and size are stored in the `CellSpurs` structure) |
-| `0x011f3680` | `0x1e40` | taskset policy module | `0xa00`..`0x2840` | `_cellSpursCreateTaskset`, which adds the taskset as a workload |
-| `0x011f5500` | `0x670` | taskset 2 exit handler | `0x10000` | `cellSpursCreateTaskset2`; the taskset policy module loads it when a task exits (word at LS `0x2fd4` equal to 4) |
-| `0x011f5b80` | `0x710` | exit code plugin | `0x10000` | `cellSpursCreateTaskset2`; the policy module's other exit path loads it |
-| `0x011f6300`, `0x011fa180` | `0x3e30` each | job chain policy modules | `0xa00` | job chains; this game uses none |
+| `0x01210380` | ELF, one `0x780` byte segment | SPURS kernel, version 1 (`spurs_kernel_executable.elf`) | `0x100` / `0x818` | `cellSpursInitializeWithAttribute` when the attribute flag `0x4` is clear (this game) |
+| `0x01210c00` | ELF, one `0x790` byte segment | SPURS kernel, version 2 (`spurs_kernel2_executable.elf`) | `0x100` / `0x848` | the same call with the flag set; not imported by this game |
+| `0x01211480` | `0x2200` | system service module | `0xa00` | SPURS instance setup (its address and size are stored in the `CellSpurs` structure) |
+| `0x01213680` | `0x1e40` | taskset policy module | `0xa00`..`0x2840` | `_cellSpursCreateTaskset`, which adds the taskset as a workload |
+| `0x01215500` | `0x670` | taskset 2 exit handler | `0x10000` | `cellSpursCreateTaskset2`; the taskset policy module loads it when a task exits (word at LS `0x2fd4` equal to 4) |
+| `0x01215b80` | `0x710` | exit code plugin | `0x10000` | `cellSpursCreateTaskset2`; the policy module's other exit path loads it |
+| `0x01216300`, `0x0121a180` | `0x3e30` each | job chain policy modules | `0xa00` | job chains; this game uses none |
 
 The two kernels are SPU ELF files (class 1, big-endian, machine 23); the other six blobs are raw and
 begin with four `ila $2` instructions. When it loads libsre the runtime checks the ELF headers of the
@@ -504,8 +504,8 @@ Open issues:
 - SPURS task entry at LS `0x3090` in image 2 (runs).
 - SPU thread entry at LS `0xd0` in image 3 (runs up to the unknown target above).
 - Exit handler entry at LS `0x10000` in `libsre_taskset2_exit` and `libsre_exit_code_plugin` (the first runs).
-- SPURS kernel entry at LS `0x818` (version 1, in libsre at `0x011f0380`): the first code every SPU thread
-  of the SPURS group runs. The taskset policy module (libsre, `0x011f3680`) that the task images depend on
+- SPURS kernel entry at LS `0x818` (version 1, in libsre at `0x01210380`): the first code every SPU thread
+  of the SPURS group runs. The taskset policy module (libsre, `0x01213680`) that the task images depend on
   is loaded by the kernel.
 - Not in the executable or in libsre: the firmware ATRAC3plus SPU decoder (not needed if `cellAtrac`
   is implemented on the host).

@@ -73,9 +73,12 @@ class RecoverTestBase(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.tmp = Path(self._tmp.name)
         # Keep every default path inside the temp dir: nothing may reach the repository.
-        for name, leaf in (("DEFAULT_SUMMARY", "default_summary.json"),
-                           ("DEFAULT_EXTRA_SEEDS", "default_extra.json"),
-                           ("DEFAULT_OUTPUT", "default_functions.json"),
+        # The input counts as a known release whose committed files are the `default_` ones here.
+        patcher = mock.patch.object(recover, "target_file",
+                                    lambda sha, name: self.tmp / ("default_" + name))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for name, leaf in (("DEFAULT_OUTPUT", "default_functions.json"),
                            ("DEFAULT_REPORT", "default_report.json"),
                            ("DEFAULT_SEEDS_OUT", "default_seeds.txt")):
             patcher = mock.patch.object(recover, name, self.tmp / leaf)
@@ -284,7 +287,7 @@ class CanonicalFixtureTest(RecoverTestBase):
         self.assertIn("manual 1;", out)
 
     def test_default_extra_seeds_file_is_used_when_present(self):
-        recover.DEFAULT_EXTRA_SEEDS.write_text(json.dumps({"schema": 1, "seeds": [
+        (self.tmp / "default_extra_seeds.json").write_text(json.dumps({"schema": 1, "seeds": [
             {"addr": hexs(at(3)), "reason": "test"}]}), encoding="utf-8")
         self.assertEqual(self.run_recover("--no-ghidra")[0], 0)
         self.assertEqual(self.db()["input"]["extra_seeds"], 1)
@@ -327,13 +330,6 @@ class PrxRecoverTest(RecoverTestBase):
         self.assertEqual(err, "error: PRX with unapplied relocations; pass the file written by "
                          "tox2_decrypt reloc (generated/inputs/libsre.reloc.elf)\n")
         self.assertFalse(self.out_path.exists())
-
-    def test_default_extra_seeds_are_not_read(self):
-        recover.DEFAULT_EXTRA_SEEDS.write_text(json.dumps({"schema": 1, "seeds": [
-            {"addr": hexs(self.BASE + 0x50), "reason": "test"}]}), encoding="utf-8")
-        self.assertEqual(self.run_recover("--no-ghidra")[0], 0)
-        self.assertEqual(self.db()["input"]["extra_seeds"], 0)
-        self.assertNotIn(hexs(self.BASE + 0x50), [f["entry"] for f in self.db()["functions"]])
 
     def test_explicit_extra_seeds_still_work(self):
         extra = self.tmp / "extra.json"

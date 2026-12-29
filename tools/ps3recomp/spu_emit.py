@@ -19,14 +19,13 @@ from . import spu
 from .info import EXIT_IO, EXIT_NOT_PPU_ELF, REPO_ROOT, CliError
 from .spu_emit_core import EmitStats, FunctionRecord, ImageModel, emit_image, get_lowering, u32
 from .spu_flow import SpuCode
-from .spu_images import (SCHEMA, SpuImage, add_input_arguments, load_containers, load_registry,
-                         registry_entry_sha256, resolve_image, select_entries, write_if_changed)
+from .spu_images import (SCHEMA, SpuImage, add_input_arguments, database_dir, open_entries,
+                         registry_entry_sha256, resolve_image, write_if_changed)
 
 EXIT_USAGE = 2
 EXIT_DB_MISMATCH = EXIT_NOT_PPU_ELF
 EXIT_UNHANDLED = 9
 
-DEFAULT_DB_DIR = REPO_ROOT / "config" / "spu"
 DEFAULT_OUT = REPO_ROOT / "generated" / "ppu" / "spu"
 DEFAULT_REPORT = REPO_ROOT / "generated" / "analysis" / "spu_emit_report.json"
 
@@ -362,8 +361,9 @@ def _parser() -> argparse.ArgumentParser:
         prog="ps3tool.py spu-emit",
         description="Emit C source for the recovered functions of the SPU images in the registry.")
     add_input_arguments(parser)
-    parser.add_argument("--db-dir", default=str(DEFAULT_DB_DIR),
-                        help="function database directory (default: config/spu)")
+    parser.add_argument("--db-dir",
+                        help="function database directory (default: config/<title ID>/spu for the "
+                             "images of the executable, config/spu for those of libsre)")
     parser.add_argument("--out", default=str(DEFAULT_OUT),
                         help="output directory (default: generated/ppu/spu)")
     parser.add_argument("--report", default=str(DEFAULT_REPORT),
@@ -378,13 +378,11 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _run(args: argparse.Namespace) -> int:
-    registry = load_registry(args.registry)
-    entries = select_entries(registry, args.images, include_position_independent=False)
-    containers = load_containers(args.eboot, args.libsre, args.target_config)
+    entries, containers = open_entries(args, include_position_independent=False)
     results = []
     for entry in entries:
         image = resolve_image(entry, containers)
-        db = load_database(Path(args.db_dir) / (image.name + ".json"))
+        db = load_database(database_dir(args.db_dir, entry, containers) / (image.name + ".json"))
         check_database(db, image, containers[entry.container].sha256)
         results.append(emit_one(image, db, comments=args.comments))
 

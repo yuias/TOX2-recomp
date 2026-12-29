@@ -81,7 +81,7 @@ class SpuDisasmTest(unittest.TestCase):
         self.eboot_path = self.write("EBOOT.elf", eboot)
         self.libsre_path = self.write("libsre.reloc.elf", libsre)
         self.config_path = self.write("target.json", json.dumps({
-            "eboot_elf": {"sha256": sha(eboot)},
+            "targets": [{"eboot_elf": {"sha256": sha(eboot)}}],
             "libsre_reloc_elf": {"sha256": sha(libsre)}}).encode())
         self.registry_path = self.write("registry.json", json.dumps({"schema": 1, "images": [
             self.raw_entry("t_main"), self.raw_entry("t_other")]}).encode())
@@ -227,7 +227,7 @@ class UsageTest(SpuDisasmTest):
 
     def test_container_hash_mismatch(self):
         self.write("target.json", json.dumps({
-            "eboot_elf": {"sha256": "0" * 64}, "libsre_reloc_elf": {"sha256": "0" * 64}}).encode())
+            "targets": [{"eboot_elf": {"sha256": "0" * 64}}], "libsre_reloc_elf": {"sha256": "0" * 64}}).encode())
         self.assertEqual(self.run_tool("--stats")[0], 4)
 
 

@@ -93,12 +93,14 @@ std::optional<UiFontFile> loadUiFont(std::span<const std::filesystem::path> cand
 std::set<ImWchar> dialogCodePoints(const SaveDialogContent& content) {
     std::set<ImWchar> out;
     for (ImWchar c = 0x20; c <= 0x7E; ++c) out.insert(c);
-    for (const std::string_view text :
-         {kHeadingSave,      kHeadingLoad, kHeadingDelete, kLegendEnter,    kLegendBack,
-          kNewDataTitle,     kNewDataLine, kEmptyList,     kConfirmSaveNew, kConfirmLoadNew,
-          kConfirmOverwrite, kConfirmLoad, kConfirmDelete, kErrorNoSpace,   kErrorNeedSpaceLabel,
-          kErrorFailure,     kErrorBroken, kErrorNoData,   kButtonYes,      kButtonNo,
-          kButtonOk}) {
+    const SaveDialogText& ui = saveDialogText();
+    for (const std::string_view text : {ui.heading_save,     ui.heading_load,      ui.heading_delete,
+                                        ui.legend_enter,     ui.legend_back,       ui.new_data_title,
+                                        ui.new_data_line,    ui.empty_list,        ui.confirm_save_new,
+                                        ui.confirm_load_new, ui.confirm_overwrite, ui.confirm_load,
+                                        ui.confirm_delete,   ui.error_no_space,    ui.error_need_space_label,
+                                        ui.error_failure,    ui.error_broken,      ui.error_no_data,
+                                        ui.button_yes,       ui.button_no,         kButtonOk}) {
         addText(out, text);
     }
     for (const SaveDialogRow& row : content.rows) {

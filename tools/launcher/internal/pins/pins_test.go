@@ -5,6 +5,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -33,56 +34,52 @@ func TestTargetJSONMatchesRepo(t *testing.T) {
 	}
 }
 
-func TestLoadTarget(t *testing.T) {
-	got, err := LoadTarget()
+func TestLoadTargets(t *testing.T) {
+	got, err := LoadTargets()
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo, err := os.ReadFile(filepath.FromSlash(repoTargetPath))
-	if err != nil {
-		t.Fatal(err)
+	if ids := TitleIDs(got); ids != "BLJS10188 and BLUS31397" {
+		t.Errorf("title IDs: %s", ids)
 	}
-	want, err := ParseTarget(repo)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != want {
-		t.Fatalf("LoadTarget() = %+v, want %+v", got, want)
-	}
-	if got.TitleID != "BLJS10188" || got.EbootBin.Size <= 0 || got.Pup.Size <= 0 {
-		t.Fatalf("unexpected target: %+v", got)
+	for _, target := range got {
+		if target.Title == "" || target.EbootBin.Size <= 0 || target.Pup.Size <= 0 {
+			t.Errorf("unexpected target: %+v", target)
+		}
 	}
 }
 
-func TestParseTarget(t *testing.T) {
+func TestParseTargets(t *testing.T) {
 	sum := strings.Repeat("ab", 32)
-	ok := `{"title_id":"X","eboot_bin":{"size":1,"sha256":"` + sum + `"},` +
-		`"pup":{"size":2,"sha256":"` + strings.ToUpper(sum) + `"},"other":{"size":9}}`
-	got, err := ParseTarget([]byte(ok))
-	if err != nil {
-		t.Fatal(err)
+	eboot := `"eboot_bin":{"size":1,"sha256":"` + sum + `"}`
+	pup := `"pup":{"size":2,"sha256":"` + strings.ToUpper(sum) + `"}`
+	ok := `{"targets":[{"title_id":"X","title":"T",` + eboot + `},{"title_id":"Y",` + eboot + `}],` + pup + `,"other":{"size":9}}`
+	want := []Target{
+		{TitleID: "X", Title: "T", EbootBin: FilePin{1, sum}, Pup: FilePin{2, sum}},
+		{TitleID: "Y", EbootBin: FilePin{1, sum}, Pup: FilePin{2, sum}},
 	}
-	want := Target{TitleID: "X", EbootBin: FilePin{1, sum}, Pup: FilePin{2, sum}}
-	if got != want {
-		t.Fatalf("got %+v, want %+v", got, want)
+	if got, err := ParseTargets([]byte(ok)); err != nil || !slices.Equal(got, want) {
+		t.Fatalf("got %+v, %v, want %+v", got, err, want)
 	}
 	// CRLF line endings must not change the result.
-	crlf := strings.ReplaceAll(strings.Replace(ok, ",", ",\n", -1), "\n", "\r\n")
-	if got2, err := ParseTarget([]byte(crlf)); err != nil || got2 != want {
-		t.Fatalf("CRLF input: %+v, %v", got2, err)
+	crlf := strings.ReplaceAll(ok, ",", ",\r\n")
+	if got, err := ParseTargets([]byte(crlf)); err != nil || !slices.Equal(got, want) {
+		t.Fatalf("CRLF input: %+v, %v", got, err)
 	}
 
+	one := func(eboot, pup string) string { return `{"targets":[{"title_id":"X",` + eboot + `}],` + pup + `}` }
 	bad := map[string]string{
 		"not json":      `{`,
-		"no title":      `{"eboot_bin":{"size":1,"sha256":"` + sum + `"},"pup":{"size":1,"sha256":"` + sum + `"}}`,
-		"missing pup":   `{"title_id":"X","eboot_bin":{"size":1,"sha256":"` + sum + `"}}`,
-		"short hash":    `{"title_id":"X","eboot_bin":{"size":1,"sha256":"ab"},"pup":{"size":1,"sha256":"` + sum + `"}}`,
-		"non-hex hash":  `{"title_id":"X","eboot_bin":{"size":1,"sha256":"` + strings.Repeat("zz", 32) + `"},"pup":{"size":1,"sha256":"` + sum + `"}}`,
-		"zero size":     `{"title_id":"X","eboot_bin":{"size":0,"sha256":"` + sum + `"},"pup":{"size":1,"sha256":"` + sum + `"}}`,
-		"negative size": `{"title_id":"X","eboot_bin":{"size":1,"sha256":"` + sum + `"},"pup":{"size":-1,"sha256":"` + sum + `"}}`,
+		"no targets":    `{` + pup + `}`,
+		"no title":      `{"targets":[{` + eboot + `}],` + pup + `}`,
+		"missing pup":   `{"targets":[{"title_id":"X",` + eboot + `}]}`,
+		"short hash":    one(`"eboot_bin":{"size":1,"sha256":"ab"}`, pup),
+		"non-hex hash":  one(`"eboot_bin":{"size":1,"sha256":"`+strings.Repeat("zz", 32)+`"}`, pup),
+		"zero size":     one(`"eboot_bin":{"size":0,"sha256":"`+sum+`"}`, pup),
+		"negative size": one(eboot, `"pup":{"size":-1,"sha256":"`+sum+`"}`),
 	}
 	for name, in := range bad {
-		if _, err := ParseTarget([]byte(in)); err == nil {
+		if _, err := ParseTargets([]byte(in)); err == nil {
 			t.Errorf("%s: expected an error", name)
 		}
 	}

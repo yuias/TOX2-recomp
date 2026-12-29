@@ -8,7 +8,7 @@ variables behind them, and the commands for the test runs. The Windows instructi
 ## `tools/build.ps1`
 
 ```powershell
-pwsh -NoProfile -File tools/build.ps1 [-Preset debug|release|profile|release-wwoff] [-Clean] [-Test]
+pwsh -NoProfile -File tools/build.ps1 [-Preset debug|release|profile|release-wwoff|release-na] [-Clean] [-Test]
      [-GeneratedDir <dir>] [-GameDir <dir>] [-EbootElf <path>] [-LlvmBin <dir>]
      [-EbootBin <path>] [-Pup <path>] [-Rpcs3CryptoDir <dir>]
 ```
@@ -18,7 +18,7 @@ then configures, builds, and optionally runs CTest.
 
 | Parameter | Meaning |
 | --- | --- |
-| `-Preset debug\|release\|profile\|release-wwoff` | The CMake preset (default `debug`). Build output goes to `build/<preset>/`, executables to `build/<preset>/bin/`. `release` builds with `-O3` and no debug info; `profile` and `release-wwoff` are described below. |
+| `-Preset debug\|release\|profile\|release-wwoff\|release-na` | The CMake preset (default `debug`). Build output goes to `build/<preset>/`, executables to `build/<preset>/bin/`. `release` builds with `-O3` and no debug info; `profile`, `release-wwoff` and `release-na` are described below. |
 | `-Clean` | Delete `build/<preset>/` before configuring. This also deletes the default hdd directory `build/<preset>/hdd` (game data and saves). |
 | `-Test` | Run CTest after the build. Which tests run depends on the other parameters; see [Tests](tests.md). |
 | `-GeneratedDir <dir>` | The directory written by `ps3tool.py emit --out <dir>`. Compiles it into `tox2_ppu_generated` and `tox2_spu_generated` and builds `tox2_game` and the link tests. This game's executable is large, so it is emitted with `--chunks 256` and a full build compiles 256 generated C files; if the compiler runs out of memory, lower the parallelism with the `CMAKE_BUILD_PARALLEL_LEVEL` environment variable. Without it only the runtime libraries, tools and unit tests are built. The directory must hold the executable's `sources.cmake`, the libsre tree `<dir>/libsre/libsre_sources.cmake` (the second `emit` command in [Emitting C](emitter.md#a-prx-module-libsre)) and the SPU tree `<dir>/spu/spu_sources.cmake` (the `spu-emit` command in [Emitting C](emitter.md#spu-images)); if one is missing, configuration fails and prints the command to run. CMake variable `TOX2_PPU_GENERATED_DIR`. |
@@ -39,6 +39,21 @@ built into `build/release-wwoff/`. It is for comparing the two behaviours on the
 `tox2_bench rsx-fifo` or `tox2_rsxreplay`; use `release` to play. Give it the same build-script parameters as
 `release`; its saves are in `build/release-wwoff/hdd`, so do not start the game from it unless a fresh hdd directory
 is wanted (`--hdd-dir` can name another build's directory).
+
+### The `release-na` preset
+
+A checkout holds one release of the game in `generated/inputs/` and one in the build directory. That is enough
+for either release: the `release` preset builds whichever `EBOOT.BIN` it is given. `release-na` is for working on
+two releases side by side. It is `release` built into `build/release-na/`, with the decrypted inputs in
+`generated/inputs-na/` (`TOX2_INPUTS_DIR`). Emit the code of its executable into a directory of its own:
+
+```powershell
+pwsh -NoProfile -File tools/build.ps1 -Preset release-na -EbootBin <na-game-dir>/PS3_GAME/USRDIR/EBOOT.BIN -Pup <path>/PS3UPDAT.PUP
+python tools/ps3tool.py emit generated/inputs-na/EBOOT.elf --chunks 256 --out generated/ppu-na
+python tools/ps3tool.py emit generated/inputs-na/libsre.reloc.elf --db config/libsre_functions.json --symbol-prefix libsre --chunks 4 --out generated/ppu-na/libsre --max-unhandled 0
+python tools/ps3tool.py spu-emit --eboot generated/inputs-na/EBOOT.elf --libsre generated/inputs-na/libsre.reloc.elf --out generated/ppu-na/spu --max-unhandled 0
+pwsh -NoProfile -File tools/build.ps1 -Preset release-na -GeneratedDir generated/ppu-na -GameDir <na-game-dir>
+```
 
 ### The `profile` preset
 
@@ -193,6 +208,7 @@ These can also be passed to `cmake` directly (`cmake --preset release -D<name>=<
 | `TOX2_GAME_DIR` | empty | Set by `-GameDir`. |
 | `TOX2_EBOOT_ELF` | empty | Set by `-EbootElf`. While it is empty and `TOX2_EBOOT_BIN` is set, configuration sets it to `generated/inputs/EBOOT.elf`. |
 | `TOX2_EBOOT_BIN` | empty | Set by `-EbootBin`. |
+| `TOX2_INPUTS_DIR` | `generated/inputs` | Directory of the decrypted inputs. The `release-na` preset sets it to `generated/inputs-na`. |
 | `TOX2_PUP` | empty | Set by `-Pup`. |
 | `TOX2_RPCS3_CRYPTO_DIR` | empty | Set by `-Rpcs3CryptoDir`. |
 | `TOX2_UI_FONT_FILE` | empty | A local `BIZUDPGothic-Regular.ttf` to use as the save dialog's fallback font instead of the download (see [Fallback UI font](#fallback-ui-font)). |
@@ -252,7 +268,7 @@ both presets, never into the game directory):
 | --- | --- | --- |
 | `generated/inputs/EBOOT.elf` | The decrypted `EBOOT.BIN` | `-EbootBin` is given |
 | `generated/inputs/libsre.prx` | `dev_flash/sys/external/libsre.sprx`, extracted from the PUP and decrypted | `-Pup` is given |
-| `generated/inputs/libsre.reloc.elf` | `libsre.prx` placed at the guest address `0x011d0000` with its relocations applied (`tox2_decrypt reloc`). `emit` and `recover` read it, and `tox2_game` loads it | `-Pup` is given |
+| `generated/inputs/libsre.reloc.elf` | `libsre.prx` placed at the guest address `0x011f0000` with its relocations applied (`tox2_decrypt reloc`). `emit` and `recover` read it, and `tox2_game` loads it | `-Pup` is given |
 | `generated/inputs/SCE-PS3-SR-R-JPN.TTF` | `dev_flash/data/font/SCE-PS3-SR-R-JPN.TTF`, the firmware's Japanese system font, extracted from the PUP as stored (`tox2_decrypt pup --raw`). The save dialog draws its text with it | `-Pup` is given |
 
 Decryption runs at build time, not at configure time, and again only when an input file or the tool
@@ -262,7 +278,7 @@ the three emit commands (`ps3tool.py emit generated/inputs/EBOOT.elf --chunks 25
 `ps3tool.py emit generated/inputs/libsre.reloc.elf --db config/libsre_functions.json --symbol-prefix libsre --chunks 4 --out generated/ppu/libsre --max-unhandled 0`
 and `ps3tool.py spu-emit --eboot generated/inputs/EBOOT.elf --libsre generated/inputs/libsre.reloc.elf --out generated/ppu/spu --max-unhandled 0`),
 then build again with `-GeneratedDir generated/ppu -GameDir <game-dir>`; the cache keeps the earlier
-parameters. The SPU function databases (`config/spu/`) are committed, so `spu-emit` needs no recovery run.
+parameters. The SPU function databases (`config/spu/`, `config/<title ID>/spu/`) are committed, so `spu-emit` needs no recovery run.
 
 ### Keys
 
@@ -284,8 +300,8 @@ when one differs from the pin, and the output pins below catch a real problem.
 
 ### What is checked
 
-- `EBOOT.BIN` must have the SHA-256 in the `eboot_bin` entry of `config/target.json`. A game-update
-  `EBOOT.BIN` or another title is refused before decryption.
+- `EBOOT.BIN` must have the SHA-256 of one of the `eboot_bin` entries of `config/target.json`; that entry
+  decides which release is built. A game-update `EBOOT.BIN` or another title is refused at configure time.
 - For the PUP: the file layout, the HMAC of the two entries the tool reads (the version string and
   the update packages), and the firmware version, which must equal the `firmware` of the
   `libsre_prx` entry (`4.93`). A damaged or truncated download fails the HMAC check. A PUP of another
@@ -294,7 +310,7 @@ when one differs from the pin, and the output pins below catch a real problem.
   `158471fd834f8ea8036136b6aab43cd86c7ba73d79ca30e0af3c0fe0001cf365`, recorded in the `pup` entry
   of `config/target.json`; the CMake build does not enforce the hash of the PUP itself.
 - For `libsre.reloc.elf`: the input `libsre.prx` must match the `libsre_prx` pin, and the base
-  address (`0x011d0000`, a multiple of 64 KiB) comes from the `libsre_reloc_elf` entry. Every
+  address (`0x011f0000`, a multiple of 64 KiB) comes from the `libsre_reloc_elf` entry. Every
   relocation record must apply to bytes that equal the value for the unrelocated, pre-linked file,
   and an unknown relocation type is an error.
 - The output: its size and SHA-256 must match the `eboot_elf`, `libsre_prx`, `libsre_reloc_elf` or
@@ -324,7 +340,7 @@ build uses `dev_flash/sys/external/libsre.sprx`) in the `dev_flash_*` packages o
 same size and SHA-256 check; the build uses it for the font, which is a plain TrueType file. `keys`
 prints how many keys of each type were read, never the keys. `reloc` needs no keys: it reads the
 unrelocated `libsre.prx`, applies the relocations for the base `--base` (`0x`-prefixed hexadecimal, a
-multiple of `0x10000`; the build passes the pinned `0x011d0000`) and prints
+multiple of `0x10000`; the build passes the pinned `0x011f0000`) and prints
 `relocated: <n> relocations (ADDR32 <a>, ADDR16_LO <b>, ADDR16_HI <c>, ADDR16_HA <d>), image <begin>..<end>`
 before the pin check. A successful `self`, `pup` or `reloc` prints
 `<name>: <size> bytes, sha256 <hex>: matches the pin`. Every error is one line that starts with

@@ -110,7 +110,7 @@ class LoaderTest(TempDirTestCase):
         cases = {
             "image": dict(image="Libsre"),
             "image type": dict(image=1),
-            "function": dict(function="011d97e4"),
+            "function": dict(function="011f97e4"),
             "store": dict(stores=["0xzz"]),
             "stores type": dict(stores="0x10000"),
             "empty stores": dict(stores=[]),
@@ -169,7 +169,7 @@ class LoaderTest(TempDirTestCase):
         self.assertEqual(self.load(doc, image_name="other"), [])
         # Functions and addresses of another image are not looked up in this one.
         foreign = {"notify_stores": [
-            self.entry(image="libsre", function="0x011d97e4", stores=["0x011d9b20"])]}
+            self.entry(image="libsre", function="0x011f97e4", stores=["0x011f9b20"])]}
         self.assertEqual(self.load(foreign), [])
         self.assertRejected_for(foreign, "libsre", "is not a function of the database")
 
@@ -298,9 +298,9 @@ class EmitCliTest(TempDirTestCase):
         self.report = self.tmp / "report.json"
         self.default_notify = self.tmp / "default_notify.json"
         # The real default files must never leak into a unit test.
-        for name, path in (("DEFAULT_NOTIFY_STORES", self.default_notify),
-                           ("DEFAULT_OVERRIDES", self.tmp / "default_overrides.json")):
-            patcher = mock.patch.object(emit, name, path)
+        for name, value in (("DEFAULT_NOTIFY_STORES", self.default_notify),
+                            ("target_file", lambda sha, leaf: self.tmp / leaf)):
+            patcher = mock.patch.object(emit, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
         self.use(self.original)
@@ -373,8 +373,8 @@ class EmitCliTest(TempDirTestCase):
 
     def test_entries_of_another_image_are_ignored(self):
         self.run_cli("plain")
-        path = self.write_notify(self.item(image="libsre", function="0x011d97e4",
-                                           stores=["0x011d9b20"]))
+        path = self.write_notify(self.item(image="libsre", function="0x011f97e4",
+                                           stores=["0x011f9b20"]))
         code, out, _ = self.run_cli("other", "--notify-stores", str(path))
         self.assertEqual(code, 0)
         self.assertEqual(self.snapshot("other"), self.snapshot("plain"))

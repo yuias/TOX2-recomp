@@ -103,6 +103,14 @@ class InstallTest(unittest.TestCase):
         self.assertFormatted(err)
         self.assertIn("already exists", err)
 
+    def test_title_id_selects_the_release(self):
+        (self.root / "BLJS10188_SAVE1_001").mkdir(parents=True)
+        code, out, err = run_cli("install", self.plain, "--hdd", self.hdd, "--title-id", "BLUS31397")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.splitlines()[0], "slot:   BLUS31397_SAVE1_001")
+        parsed = sfo.parse_sfo((self.root / "BLUS31397_SAVE1_001" / "PARAM.SFO").read_bytes())
+        self.assertEqual(parsed.strings["SAVEDATA_DIRECTORY"], "BLUS31397_SAVE1_001")
+
     def test_slot_999_is_accepted(self):
         code, _, err = run_cli("install", self.plain, "--hdd", self.hdd, "--slot", "999")
         self.assertEqual(code, 0, err)

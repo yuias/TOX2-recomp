@@ -188,8 +188,8 @@ void drawMessage(ImDrawList* list, const Canvas& canvas, ImFont* font, const Sav
 
     const DialogButtons buttons = dialogButtons();
     if (content.kind == DialogKind::YesNo) {
-        drawButtonItem(list, canvas, font, buttons.enter, kButtonYes, 560.0f, 420.0f);
-        drawButtonItem(list, canvas, font, buttons.back, kButtonNo, 720.0f, 420.0f);
+        drawButtonItem(list, canvas, font, buttons.enter, saveDialogText().button_yes, 560.0f, 420.0f);
+        drawButtonItem(list, canvas, font, buttons.back, saveDialogText().button_no, 720.0f, 420.0f);
     } else {
         drawButtonItem(list, canvas, font, buttons.enter, kButtonOk, 640.0f, 420.0f);
     }
@@ -320,11 +320,11 @@ void drawScrollbar(ImDrawList* list, const Canvas& canvas, std::size_t rows, int
 
 std::string_view headingFor(SaveListKind kind) {
     switch (kind) {
-        case SaveListKind::Load: return kHeadingLoad;
-        case SaveListKind::Delete: return kHeadingDelete;
+        case SaveListKind::Load: return saveDialogText().heading_load;
+        case SaveListKind::Delete: return saveDialogText().heading_delete;
         case SaveListKind::Save: break;
     }
-    return kHeadingSave;
+    return saveDialogText().heading_save;
 }
 
 // The board's first visible row, kept where a full page of rows is shown.
@@ -344,8 +344,9 @@ void drawList(ImDrawList* list, const Canvas& canvas, const ListFonts& fonts, co
 
     const std::size_t rows = content.rows.size();
     if (rows == 0) {
-        const char* text = kEmptyList.data();
-        const char* end = text + kEmptyList.size();
+        const std::string_view empty = saveDialogText().empty_list;
+        const char* text = empty.data();
+        const char* end = text + empty.size();
         const ImVec2 size = fonts.title->CalcTextSizeA(fonts.title->FontSize, FLT_MAX, 0.0f, text, end);
         const ImVec2 center = canvas.pt((kRowX + kRowX + kRowWidth) * 0.5f, (kListTop + kListBottom) * 0.5f);
         list->AddText(fonts.title, fonts.title->FontSize, ImVec2(center.x - size.x * 0.5f, center.y - size.y * 0.5f),
@@ -370,10 +371,11 @@ void drawList(ImDrawList* list, const Canvas& canvas, const ListFonts& fonts, co
     // The order of the PS4 reference: back, then enter. An empty list has nothing to confirm.
     const DialogButtons buttons = dialogButtons();
     const float legend_y = canvas.pt(0.0f, 670.0f).y;
-    drawSymbolAndLabel(list, canvas, fonts.caption, buttons.back, kLegendBack, canvas.pt(64.0f, 0.0f).x, legend_y);
+    drawSymbolAndLabel(list, canvas, fonts.caption, buttons.back, saveDialogText().legend_back,
+                       canvas.pt(64.0f, 0.0f).x, legend_y);
     if (rows != 0) {
-        drawSymbolAndLabel(list, canvas, fonts.caption, buttons.enter, kLegendEnter, canvas.pt(184.0f, 0.0f).x,
-                           legend_y);
+        drawSymbolAndLabel(list, canvas, fonts.caption, buttons.enter, saveDialogText().legend_enter,
+                           canvas.pt(184.0f, 0.0f).x, legend_y);
     }
 }
 

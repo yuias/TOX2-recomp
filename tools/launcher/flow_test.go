@@ -85,9 +85,9 @@ func newHarness(t *testing.T) *harness {
 		resolvePaths: ui.ResolvePaths,
 		interactive:  func() bool { return false },
 		hddDir:       func() (string, error) { return filepath.Join(tmp, "hdd"), nil },
-		check: func(string, string, string, pins.Target, ui.Progress) []validate.Problem {
+		check: func(_, _, _ string, targets []pins.Target, _ ui.Progress) (pins.Target, []validate.Problem) {
 			rec("check")
-			return h.problems
+			return targets[0], h.problems
 		},
 		resolveWork: func(string) (workdir.Dir, error) {
 			rec("resolveWork")
@@ -120,7 +120,7 @@ func newHarness(t *testing.T) *harness {
 		},
 		xwinLicenseURL: "https://example.invalid/xwin-licence",
 		checkout:       func(context.Context, string, string, string, string, []string) error { rec("checkout"); return nil },
-		checkTarget:    func(string, pins.Target) error { rec("checkTarget"); return nil },
+		checkTargets:   func(string, []pins.Target) error { rec("checkTargets"); return nil },
 		fetchRepoDeps: func(context.Context, string, workdir.Dir, ui.Progress) (string, error) {
 			rec("fetchRepoDeps")
 			return "GameInputRedist.msi", nil
@@ -158,15 +158,15 @@ func newHarness(t *testing.T) *harness {
 	}
 
 	h.f = &flow{
-		o:      options{gameDir: h.gameDir, pup: pupPath, noDialogs: true},
-		repo:   "example-repo",
-		ref:    testRef,
-		target: pins.Target{TitleID: "BLJS10188", EbootBin: pins.FilePin{Size: int64(len(eboot)), SHA256: sum(eboot)}, Pup: pins.FilePin{Size: int64(len(pup)), SHA256: sum(pup)}},
-		tools:  tools,
-		s:      s,
-		out:    &h.out,
-		errOut: &h.errOut,
-		p:      ui.NewConsoleProgress(&h.out),
+		o:       options{gameDir: h.gameDir, pup: pupPath, noDialogs: true},
+		repo:    "example-repo",
+		ref:     testRef,
+		targets: []pins.Target{{TitleID: "BLUS31397", Title: "Test (North America)", EbootBin: pins.FilePin{Size: int64(len(eboot)), SHA256: sum(eboot)}, Pup: pins.FilePin{Size: int64(len(pup)), SHA256: sum(pup)}}},
+		tools:   tools,
+		s:       s,
+		out:     &h.out,
+		errOut:  &h.errOut,
+		p:       ui.NewConsoleProgress(&h.out),
 
 		launcherCommit: "fedcba9876543210fedcba9876543210fedcba98",
 	}
@@ -209,7 +209,7 @@ func TestFlowOrder(t *testing.T) {
 	}
 	want := []string{
 		"check", "resolveWork", "checkSpace", "detectVS", "confirm",
-		"provision:mingit", "checkout", "checkTarget", "fetchRepoDeps", "detectGameInput",
+		"provision:mingit", "checkout", "checkTargets", "fetchRepoDeps", "detectGameInput",
 		"provision:llvm,cmake,ninja,python", "vulkan", "build", "place",
 	}
 	if !slices.Equal(h.calls, want) {
@@ -217,6 +217,9 @@ func TestFlowOrder(t *testing.T) {
 	}
 	if strings.Contains(h.out.String(), "Microsoft C++ runtime") {
 		t.Error("the Visual Studio path asks for the Microsoft licence")
+	}
+	if !strings.Contains(h.out.String(), "The disc is Test (North America), BLUS31397.") {
+		t.Error("the detected release is not shown")
 	}
 	if !strings.Contains(h.out.String(), "LunarG") {
 		t.Error("the consent does not name the LunarG terms")
@@ -576,7 +579,7 @@ func TestCancelledDialogIsFailure(t *testing.T) {
 
 func TestTargetMismatchNamesBothCommits(t *testing.T) {
 	h := newHarness(t)
-	h.f.s.checkTarget = func(string, pins.Target) error { return errors.New("pup.size is 1, the launcher expects 2") }
+	h.f.s.checkTargets = func(string, []pins.Target) error { return errors.New("pup.size is 1, the launcher expects 2") }
 	if code := h.run(); code != exitFailure {
 		t.Fatalf("exit code %d, want 1", code)
 	}

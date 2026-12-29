@@ -12,10 +12,10 @@ from pathlib import Path
 from . import ghidra_norm
 from .disasm import _write_json
 from .elf import ElfError, ElfFile
-from .ghidra import (EXIT_BAD_ADDRESS, _addr_arg, _load_default_config, _load_export,
+from .ghidra import (EXIT_BAD_ADDRESS, _addr_arg, _load_export,
                      _require_exec_range, export_text_range, parse_export_addr, validate_export)
-from .info import (EXIT_IO, EXIT_NOT_PPU_ELF, REPO_ROOT, CliError, parse_ppu_elf, read_input,
-                   reject_encrypted)
+from .info import (EXIT_IO, EXIT_NOT_PPU_ELF, REPO_ROOT, CliError, load_default_config,
+                   parse_ppu_elf, read_input, reject_encrypted)
 from .ppu import Insn, decode
 from .ppu_format import format_insn
 
@@ -192,7 +192,7 @@ def _print_report(report: dict) -> None:
 def _run(args: argparse.Namespace) -> int:
     data = read_input(args.elf)
     sha256 = hashlib.sha256(data).hexdigest()
-    reject_encrypted(data, sha256, _load_default_config())
+    reject_encrypted(data, sha256, load_default_config())
     elf = parse_ppu_elf(data)
     export = _load_export(Path(args.ghidra))
     validate_export(export, elf, sha256, check_memory_map=False)

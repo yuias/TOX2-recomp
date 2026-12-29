@@ -65,6 +65,10 @@ constexpr std::uint32_t kInitTitleIdSize = 10;
 constexpr std::uint32_t kInitVersion = 140;
 constexpr std::uint32_t kInitVersionSize = 6;
 
+// CELL_GAME_PARAMID_TITLE_JAPANESE and the 19 languages after it; the SFO keys are TITLE_00 to TITLE_19.
+constexpr std::uint32_t kParamTitleFirstLanguage = 2;
+constexpr std::uint32_t kParamTitleLastLanguage = 21;
+
 // CELL_GAME_ERRDIALOG_*
 constexpr std::int32_t kErrDialogBrokenGameData = 0;
 constexpr std::int32_t kErrDialogBrokenHddGame = 1;
@@ -372,10 +376,33 @@ void gameContentErrorDialog(Tox2PpuContext* ctx, std::uint8_t* base) {
     ctx->gpr[3] = kCellOk;
 }
 
+// cellGameSetParamString(s32 id, const char* buf). Only the localised titles are known: they are all the game sets.
+void gameSetParamString(Tox2PpuContext* ctx, std::uint8_t* base) {
+    const std::uint32_t id = argU32(ctx, 0);
+    const std::uint32_t text_addr = argU32(ctx, 1);
+    if (text_addr == 0 || id < kParamTitleFirstLanguage || id > kParamTitleLastLanguage) {
+        if (text_addr != 0) logWarn("tox2: game: cellGameSetParamString: id {} is not implemented", id);
+        ctx->gpr[3] = kErrorParam;
+        return;
+    }
+    if (!g_permission.active) {
+        ctx->gpr[3] = kErrorFailure;
+        return;
+    }
+    if (!g_permission.can_create) {
+        ctx->gpr[3] = kErrorNotSupported;
+        return;
+    }
+    g_permission.sfo.strings[std::format("TITLE_{:02}", id - kParamTitleFirstLanguage)] =
+            readGuestString(base, text_addr, kInitTitleSize);
+    ctx->gpr[3] = kCellOk;
+}
+
 constexpr HleEntry kHandlers[] = {
         {kModule, 0x42a2e133, "cellGameCreateGameData", gameCreateGameData},
         {kModule, 0x70acec67, "cellGameContentPermit", gameContentPermit},
         {kModule, 0xb0a1f8c6, "cellGameContentErrorDialog", gameContentErrorDialog},
+        {kModule, 0xdaa5cd20, "cellGameSetParamString", gameSetParamString},
         {kModule, 0xdb9819f3, "cellGameDataCheck", gameDataCheck},
         {kModule, 0xf52639ea, "cellGameBootCheck", gameBootCheck},
 };

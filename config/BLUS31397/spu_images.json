@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "images": [
+    {"name": "eboot_spline", "container": "eboot", "ea": "0x00f8c880", "kind": "elf",
+     "role": "spurs_task", "lowering": "stackfree", "gate": true, "extra_entries": []},
+    {"name": "eboot_edgelzma", "container": "eboot", "ea": "0x00f8db80", "kind": "elf",
+     "role": "spurs_task", "lowering": "stackfree", "gate": true,
+     "pic_delta_regs": [126],
+     "extra_entries": [
+       {"ls": "0x4dc0", "reason": "interrupt disable returns here through bid on a PC-relative address"},
+       {"ls": "0x4dec", "reason": "interrupt enable returns here through binze on a PC-relative address"},
+       {"ls": "0x5720", "reason": "called through bisl on a position-independent address (ila plus the delta in $126)"},
+       {"ls": "0x59f8", "reason": "called through bisl on a position-independent address (ila plus the delta in $126)"},
+       {"ls": "0x5bf8", "reason": "called through bisl on a position-independent address (ila plus the delta in $126)"}
+     ]},
+    {"name": "eboot_bnuscore", "container": "eboot", "ea": "0x00f92500", "kind": "elf",
+     "role": "raw_thread", "lowering": "stackfree", "gate": true, "extra_entries": []},
+    {"name": "eboot_animation", "container": "eboot", "ea": "0x00fa7700", "kind": "elf",
+     "role": "spurs_task", "lowering": "stackfree", "gate": true, "extra_entries": []},
+    {"name": "eboot_updatematrix", "container": "eboot", "ea": "0x00fc8000", "kind": "elf",
+     "role": "spurs_task", "lowering": "stackfree", "gate": true, "extra_entries": []},
+    {"name": "eboot_renderparticle", "container": "eboot", "ea": "0x00ff8900", "kind": "elf",
+     "role": "spurs_task", "lowering": "stackfree", "gate": true, "extra_entries": []},
+    {"name": "eboot_morph", "container": "eboot", "ea": "0x0100ea00", "kind": "elf",
+     "role": "spurs_task", "lowering": "stackfree", "gate": true, "extra_entries": []},
+    {"name": "eboot_skin", "container": "eboot", "ea": "0x0103eb00", "kind": "elf",
+     "role": "spurs_task", "lowering": "stackfree", "gate": true, "extra_entries": []}
+  ]
+}

@@ -866,8 +866,8 @@ ListResult runListStep(OpState& s, Op op, std::uint32_t err_dialog, std::uint32_
     for (const SaveEntry& entry : entries) rows.push_back(entryRow(entry));
     if (has_new_row) {
         SaveDialogRow row;
-        row.title = new_title.empty() ? std::string(kNewDataTitle) : new_title;
-        row.info = std::string(kNewDataLine);
+        row.title = new_title.empty() ? std::string(saveDialogText().new_data_title) : new_title;
+        row.info = std::string(saveDialogText().new_data_line);
         row.icon_png = new_icon;
         row.new_data = true;
         rows.insert(rows.begin() + (new_first ? 0 : count), std::move(row));
@@ -906,9 +906,11 @@ ListResult runListStep(OpState& s, Op op, std::uint32_t err_dialog, std::uint32_
         confirm->kind = DialogKind::YesNo;
         confirm->list_kind = saving ? SaveListKind::Save : SaveListKind::Load;
         if (is_new) {
-            confirm->message = std::string(saving ? kConfirmSaveNew : kConfirmLoadNew);
+            confirm->message =
+                    std::string(saving ? saveDialogText().confirm_save_new : saveDialogText().confirm_load_new);
         } else {
-            confirm->message = entryConfirmText(saving ? kConfirmOverwrite : kConfirmLoad, *entry);
+            confirm->message = entryConfirmText(
+                    saving ? saveDialogText().confirm_overwrite : saveDialogText().confirm_load, *entry);
         }
         const SaveMessageResult answer = driver.showMessage(std::move(confirm));
         if (answer == SaveMessageResult::Failed) {

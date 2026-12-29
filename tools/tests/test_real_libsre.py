@@ -14,8 +14,8 @@ _COMMITTED_DB = ghidra_summary.REPO_ROOT / "config" / "libsre_functions.json"
 
 # Functions that a function descriptor reaches but no `bl` does; they exist only because the
 # descriptor scan is 4-aligned for a PRX.
-_DESCRIPTOR_ONLY = [0x011DB504, 0x011DEA78, 0x011DEB58, 0x011E0060, 0x011E37F8, 0x011E4DF8,
-                    0x011ED490]
+_DESCRIPTOR_ONLY = [0x011FB504, 0x011FEA78, 0x011FEB58, 0x01200060, 0x012037F8, 0x01204DF8,
+                    0x0120D490]
 
 _SKIP_REASON = "TOX2_LIBSRE_ELF is not set or does not name an existing file"
 _RECOVER_CACHE = []
@@ -53,9 +53,9 @@ class RealLibsreDatabaseTest(unittest.TestCase):
         self.assertEqual(self.db["input"]["extra_seeds"], 0)
 
     def test_ranges_and_toc(self):
-        self.assertEqual(self.db["text"], {"start": "0x011d0000", "end": "0x011edb18"})
-        self.assertEqual(self.db["code"], {"start": "0x011d0000", "end": "0x011ed718"})
-        self.assertEqual(self.db["toc"], "0x01209ab0")
+        self.assertEqual(self.db["text"], {"start": "0x011f0000", "end": "0x0120db18"})
+        self.assertEqual(self.db["code"], {"start": "0x011f0000", "end": "0x0120d718"})
+        self.assertEqual(self.db["toc"], "0x01229ab0")
 
     def test_every_descriptor_function_is_a_function(self):
         descriptors = [f for f in self.db["functions"] if "opd" in f["sources"]]
@@ -74,8 +74,8 @@ class RealLibsreDatabaseTest(unittest.TestCase):
         self.assertEqual(len(thunks), 32)
         # The thunks follow the code in import order, 32 bytes each, and load slots 4 bytes apart.
         for i, thunk in enumerate(thunks):
-            self.assertEqual(int(thunk["addr"], 16), 0x011ED718 + 32 * i)
-            self.assertEqual(int(thunk["slot"], 16), 0x011FE000 + 4 * i)
+            self.assertEqual(int(thunk["addr"], 16), 0x0120D718 + 32 * i)
+            self.assertEqual(int(thunk["slot"], 16), 0x0121E000 + 4 * i)
         _, _, report = _fresh_recover()
         self.assertEqual(report["thunks"]["count"], 32)
         self.assertEqual(report["thunks"]["slot_mismatches"], [])

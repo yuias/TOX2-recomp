@@ -16,6 +16,7 @@ from ps3recomp.ppu import decode
 
 from tests import elf_fixture as fx
 from tests.elf_fixture import FixtureSegment, build_elf64_be
+from tests.real_inputs import measured_eboot
 
 TEXT_VA = 0x10000
 DATA_VA = 0x20000
@@ -585,13 +586,10 @@ class CellRunTest(GhidraTestBase):
         self.assertNotIn("Cell PPU", err)
 
 
-@unittest.skipUnless(os.environ.get("TOX2_EBOOT_ELF"), "TOX2_EBOOT_ELF is not set")
+@unittest.skipUnless(measured_eboot(), "TOX2_EBOOT_ELF does not name the measured release")
 class RealEbootSeedsTest(unittest.TestCase):
     def test_seeds(self):
-        path = os.environ["TOX2_EBOOT_ELF"]
-        if not os.path.isfile(path):
-            self.skipTest("TOX2_EBOOT_ELF does not point to a file")
-        elf = ElfFile.from_path(path)
+        elf = ElfFile.from_path(measured_eboot())
         toc, seeds = ghidra.collect_seeds(elf)
         self.assertEqual(toc, 0x010B6330)
         self.assertEqual(seeds, sorted(set(seeds)))

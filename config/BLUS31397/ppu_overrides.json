@@ -1,0 +1,44 @@
+{
+  "overrides": [
+    {
+      "entry": "0x009684bc",
+      "generated_sha256": "d83f920ee2182fc259098c3915a65703d8aaf66fac9f1be740d79a08f7d2e369",
+      "reason": "ATRAC decoder setup: first SetData under the stream mutex, flag raised after it succeeds"
+    },
+    {
+      "entry": "0x00968f6c",
+      "generated_sha256": "abffa690499c41953e423a0e9e2fc415d71612bb148b7498c94928cf35e25ab2",
+      "reason": "ATRAC stream loader: flag check, ring copy and byte count in one critical section"
+    },
+    {
+      "entry": "0x0052e120",
+      "generated_sha256": "579d8bc8cfb560ed914c12e4abb52a47ef0a19f456874e9c5f9d180df08534f1",
+      "reason": "Save DLC check: a save that used DLC which is not installed loads instead of being rejected"
+    },
+    {
+      "entry": "0x002c9580",
+      "generated_sha256": "98cf8c903c8df33b38b65a229726363f987937f7d816f27f80da5fee7deb9fbf",
+      "reason": "Field HUD toggle: TaskDrawNavigationMap is skipped while the HUD is hidden"
+    },
+    {
+      "entry": "0x002ffe24",
+      "generated_sha256": "09f32216a87439518bdd47847984b1bc255488a6d8cab149cd47786be9eab3ee",
+      "reason": "Field HUD toggle: TaskDrawChapterInformation is skipped while the HUD is hidden"
+    },
+    {
+      "entry": "0x0030fd14",
+      "generated_sha256": "276d01e40d04b7afd24aefa595784295232f6facd0ce00bbd454bb046f1b4399",
+      "reason": "Field HUD toggle: TaskDrawControllerInformation is skipped while the HUD is hidden"
+    },
+    {
+      "entry": "0x003d73bc",
+      "generated_sha256": "9e95f9aece32050a4585e67454aa6051b339b17e058bdfed3fcef390950f34bd",
+      "reason": "Field HUD toggle: TaskDrawSearchMode is skipped while the HUD is hidden"
+    },
+    {
+      "entry": "0x0030da84",
+      "generated_sha256": "e5405ee4208d8782762dc1ca024de6ee8291a9f37a5e10eae18443127fd1daeb",
+      "reason": "Field HUD toggle: TaskRenderChatNavi is skipped while the HUD is hidden"
+    }
+  ]
+}

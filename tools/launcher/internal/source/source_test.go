@@ -14,19 +14,21 @@ import (
 )
 
 const targetJSON = `{
-  "title_id": "BLJS10188",
-  "eboot_bin": {"size": 100, "sha256": "d0f551ee674db4edb632c23a77bea0f31b611c9fd8d84d473f2367adf06d5d74"},
+  "targets": [{
+    "title_id": "BLJS10188",
+    "eboot_bin": {"size": 100, "sha256": "d0f551ee674db4edb632c23a77bea0f31b611c9fd8d84d473f2367adf06d5d74"}
+  }],
   "pup": {"firmware": "4.93", "size": 200, "sha256": "158471fd834f8ea8036136b6aab43cd86c7ba73d79ca30e0af3c0fe0001cf365"}
 }
 `
 
-func embeddedTarget(t *testing.T) pins.Target {
+func embeddedTargets(t *testing.T) []pins.Target {
 	t.Helper()
-	target, err := pins.ParseTarget([]byte(targetJSON))
+	targets, err := pins.ParseTargets([]byte(targetJSON))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return target
+	return targets
 }
 
 // gitEnv finds the system git and returns it with the environment the launcher
@@ -136,8 +138,8 @@ func TestCheckoutLocalRepo(t *testing.T) {
 	if err != nil || string(licence) != "sub licence\n" {
 		t.Errorf("submodule file: %q, %v", licence, err)
 	}
-	if err := CheckTarget(dest, embeddedTarget(t)); err != nil {
-		t.Errorf("CheckTarget: %v", err)
+	if err := CheckTargets(dest, embeddedTargets(t)); err != nil {
+		t.Errorf("CheckTargets: %v", err)
 	}
 
 	// A second call at the same commit keeps the tree: the repository path is
@@ -234,7 +236,7 @@ func writeTarget(t *testing.T, content string) string {
 }
 
 func TestTargetJSONMismatch(t *testing.T) {
-	embedded := embeddedTarget(t)
+	embedded := embeddedTargets(t)
 	cases := []struct{ name, from, to, want string }{
 		{"eboot size", `"size": 100`, `"size": 101`, "eboot_bin.size"},
 		{"eboot hash", "d0f551ee", "d0f551ef", "eboot_bin.sha256"},
@@ -245,30 +247,31 @@ func TestTargetJSONMismatch(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			dest := writeTarget(t, strings.Replace(targetJSON, c.from, c.to, 1))
-			err := CheckTarget(dest, embedded)
+			err := CheckTargets(dest, embedded)
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("error %v does not mention %s", err, c.want)
 			}
 		})
 	}
-	if err := CheckTarget(t.TempDir(), embedded); err == nil {
+	if err := CheckTargets(t.TempDir(), embedded); err == nil {
 		t.Error("no error for a missing target.json")
 	}
-	if err := CheckTarget(writeTarget(t, "{"), embedded); err == nil {
+	if err := CheckTargets(writeTarget(t, "{"), embedded); err == nil {
 		t.Error("no error for an invalid target.json")
 	}
 }
 
 func TestCRLFIgnored(t *testing.T) {
 	crlf := strings.ReplaceAll(targetJSON, "\n", "\r\n")
-	if err := CheckTarget(writeTarget(t, crlf), embeddedTarget(t)); err != nil {
+	if err := CheckTargets(writeTarget(t, crlf), embeddedTargets(t)); err != nil {
 		t.Errorf("CRLF copy rejected: %v", err)
 	}
 	// Extra keys and another key order are not differences either.
 	reordered := `{"pup": {"sha256": "158471fd834f8ea8036136b6aab43cd86c7ba73d79ca30e0af3c0fe0001cf365", "size": 200},` +
-		`"extra": 1, "title_id": "BLJS10188", ` +
-		`"eboot_bin": {"size": 100, "sha256": "D0F551EE674DB4EDB632C23A77BEA0F31B611C9FD8D84D473F2367ADF06D5D74"}}`
-	if err := CheckTarget(writeTarget(t, reordered), embeddedTarget(t)); err != nil {
+		`"extra": 1, "targets": [{"extra": 1, ` +
+		`"eboot_bin": {"size": 100, "sha256": "D0F551EE674DB4EDB632C23A77BEA0F31B611C9FD8D84D473F2367ADF06D5D74"}, ` +
+		`"title_id": "BLJS10188"}]}`
+	if err := CheckTargets(writeTarget(t, reordered), embeddedTargets(t)); err != nil {
 		t.Errorf("reordered copy rejected: %v", err)
 	}
 }

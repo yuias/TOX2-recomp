@@ -14,9 +14,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .elf import ElfFile
-from .ghidra import _load_default_config, _load_export, export_text_range, parse_export_addr, \
+from .ghidra import _load_export, export_text_range, parse_export_addr, \
     validate_export
-from .info import EXIT_IO, REPO_ROOT, CliError, parse_ppu_elf, read_input, reject_encrypted
+from .info import (EXIT_IO, REPO_ROOT, CliError, load_default_config, parse_ppu_elf, read_input,
+                   reject_encrypted)
 
 SCHEMA = 1
 GENERATOR = "ps3tool ghidra-summary"
@@ -234,7 +235,7 @@ def _print_summary(doc: dict, size: int) -> None:
 def _run(args: argparse.Namespace) -> int:
     data = read_input(args.elf)
     sha256 = hashlib.sha256(data).hexdigest()
-    reject_encrypted(data, sha256, _load_default_config())
+    reject_encrypted(data, sha256, load_default_config())
     elf: ElfFile = parse_ppu_elf(data)
     export = _load_export(Path(args.ghidra))
     # validate_export reports zero-fill coverage on stdout; not part of this command's output.

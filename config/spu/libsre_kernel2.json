@@ -2,9 +2,9 @@
   "schema": 1,
   "image": "libsre_kernel2",
   "input": {
-    "container_sha256": "4fc712e6967da90a4657cb8893dbaa3b58c27c3fc3a834e3edea07c5ffc2d7ca",
+    "container_sha256": "2954fde964c5d781957a82774885deb9380c213adf7079e9b1862578a53d757a",
     "image_sha256": "055d662ecafc95ebdcf34c886d98878fd2ab32d7e12447c590596f14423d6985",
-    "registry_entry_sha256": "0b50d1d331f2b4ea628e887070e37aa06d803da9cdfe0a6af764bec5c81acc94"
+    "registry_entry_sha256": "e8ddbd3e561034090c07b6c15bb991b0c1fae89a1d8b7d6c5bafd5793a66c55f"
   },
   "segments": [{"ls": "0x100", "size": "0x790", "code": true}],
   "entry": "0x848",
