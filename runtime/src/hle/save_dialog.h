@@ -19,8 +19,8 @@ namespace tox2 {
 enum class SaveListKind : std::uint8_t { Save, Load, Delete };
 
 struct SaveDialogRow {
-    std::string title;   // line 1: SUB_TITLE, or TITLE when SUB_TITLE is empty; new data: icon title or kNewDataTitle
-    std::string info;    // line 2: saveRowInfo(); new data: kNewDataLine
+    std::string title;   // line 1: SUB_TITLE, or TITLE when SUB_TITLE is empty; new data: icon title or new_data_title
+    std::string info;    // line 2: saveRowInfo(); new data: new_data_line
     std::string detail;  // line 3: DETAIL (may hold newlines); empty for new data
     std::shared_ptr<const std::vector<std::uint8_t>> icon_png;  // ICON0.PNG or newData iconBuf; null: placeholder
     bool new_data = false;

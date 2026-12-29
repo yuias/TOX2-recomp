@@ -173,6 +173,7 @@ extern const uint32_t kTox2PpuFuncMappingCount;
 extern const Tox2ImportInfo kTox2PpuImports[];
 extern const uint32_t kTox2PpuImportCount;
 extern const char kTox2PpuExecutableSha256[];
+extern const char kTox2PpuTitleId[];  // release the executable belongs to
 
 // Guest memory. Addresses are uint32_t (the guest address space is 32-bit); every access is
 // big-endian and may be unaligned.

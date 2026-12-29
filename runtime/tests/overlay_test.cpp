@@ -1524,7 +1524,8 @@ void testDialogCodePoints() {
 
     // Every code point of a constant, including one that is not in the content.
     ImFontGlyphRangesBuilder probe;
-    probe.AddText(tox2::kConfirmOverwrite.data(), tox2::kConfirmOverwrite.data() + tox2::kConfirmOverwrite.size());
+    probe.AddText(tox2::saveDialogText().confirm_overwrite.data(),
+                  tox2::saveDialogText().confirm_overwrite.data() + tox2::saveDialogText().confirm_overwrite.size());
     ImVector<ImWchar> expected;
     probe.BuildRanges(&expected);
     bool all = expected.Size > 1;

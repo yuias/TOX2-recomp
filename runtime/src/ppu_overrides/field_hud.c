@@ -4,10 +4,13 @@
 //
 // A hidden task does not run at all, so whatever else its body advances stops until the HUD is shown again.
 // TaskDrawNavigationMap has a time-driven value at +0x738 of its object, which resumes from where it stopped, and
-// float stores into another object whose readers are not known. Tasks whose body drains a queue or may hold up the game are not wrapped: TaskRenderInformation (the notice queue),
-// TaskRenderItemGetFramework and TaskDrawNextMission (not analysed to the end).
+// float stores into another object whose readers are not known. Tasks whose body drains a queue or may hold up the game
+// are not wrapped: TaskRenderInformation (the notice queue), TaskRenderItemGetFramework and TaskDrawNextMission (not
+// analysed to the end).
 
 #include "tox2/field_hud.h"
+
+#include "guest_symbols.h"
 #include "tox2/ppu.h"
 
 #define TOX2_FIELD_HUD_TASK(entry)         \

@@ -1,5 +1,6 @@
 // tox2_game: loads the decrypted EBOOT.elf and runs it through the generated PPU code.
 
+#include <algorithm>
 #include <atomic>
 #include <bit>
 #include <chrono>
@@ -49,6 +50,7 @@
 #include "hle/hle.h"
 #include "hle/libsre.h"
 #include "hle/save_dialog.h"
+#include "hle/save_dialog_text.h"
 #if defined(_WIN32)
 #include "input/gameinput_backend.h"
 #elif defined(__APPLE__)
@@ -56,6 +58,7 @@
 #endif
 #include "input/gamepad_hub.h"
 #include "input/keyboard_pad.h"
+#include "input/pad_buttons.h"
 #include "input/pad_script.h"
 #include "libsre_ppu_tables.h"
 #include "lv2/sys_fs.h"
@@ -83,14 +86,39 @@
 
 namespace {
 
-// Guest addresses in the BLJS10188 EBOOT, read only for the per-second perf line.
-// Time block: f32 dt at +0, u64 render hand-off job counters at +0x120/+0x128/+0x130.
-constexpr std::uint32_t kGameTimeBlock = 0x116abd0;
+// What the runtime needs to know about the release that the generated code was made from.
+struct GameRelease {
+    std::string_view title_id;
+    // Guest addresses, read only for the per-second perf line.
+    // Time block: f32 dt at +0, u64 render hand-off job counters at +0x120/+0x128/+0x130.
+    std::uint32_t time_block;
+    // Frame block: u32 frame interval at +0 (1 = 60 fps, 2 = 30 fps), u64 frame counter at +8.
+    std::uint32_t frame_block;
+    // System settings of the consoles the release was sold for.
+    tox2::SystemLanguage language;
+    tox2::EnterButtonAssign enter_button;
+    const tox2::SaveDialogText& save_dialog_text;
+};
+
+constexpr GameRelease kGameReleases[] = {
+        {"BLJS10188", 0x116abd0, 0x10cd670, tox2::SystemLanguage::Japanese, tox2::EnterButtonAssign::Circle,
+         tox2::kSaveDialogTextJapanese},
+        {"BLUS31397", 0x118b8d0, 0x10edf10, tox2::SystemLanguage::EnglishUs, tox2::EnterButtonAssign::Cross,
+         tox2::kSaveDialogTextEnglish},
+};
+
 constexpr std::uint32_t kGameTimeBlockBytes = 0x138;
 constexpr std::uint32_t kGameJobCounters = 0x120;
-// Frame block: u32 frame interval at +0 (1 = 60 fps, 2 = 30 fps), u64 frame counter at +8.
-constexpr std::uint32_t kGameFrameBlock = 0x10cd670;
 constexpr std::uint32_t kGameFrameBlockBytes = 0x10;
+
+// The entry of kGameReleases for the generated code; null when it was emitted from an unknown executable.
+const GameRelease* gameRelease() {
+    static const GameRelease* const release = [] {
+        const auto* found = std::ranges::find(kGameReleases, std::string_view(kTox2PpuTitleId), &GameRelease::title_id);
+        return found == std::end(kGameReleases) ? nullptr : found;
+    }();
+    return release;
+}
 
 // Range of the game's dt over the flips of the last perf interval. Written by the RSX thread, drained by the perf
 // thread; a flip racing the drain lands in either interval.
@@ -122,14 +150,17 @@ GameDtWindow& gameDtWindow() {
     return window;
 }
 
-// False until the EBOOT is loaded (or when the images differ).
+// False until the EBOOT is loaded (or when its release is unknown).
 bool gameTimeMapped() {
     const tox2::GuestMemory& memory = tox2::process().memory;
-    return memory.isCommitted(kGameTimeBlock, kGameTimeBlockBytes) &&
-           memory.isCommitted(kGameFrameBlock, kGameFrameBlockBytes);
+    const GameRelease* release = gameRelease();
+    return release && memory.isCommitted(release->time_block, kGameTimeBlockBytes) &&
+           memory.isCommitted(release->frame_block, kGameFrameBlockBytes);
 }
 
-float readGameDt() { return std::bit_cast<float>(tox2Read32(tox2::process().memory.base(), kGameTimeBlock)); }
+float readGameDt() {
+    return std::bit_cast<float>(tox2Read32(tox2::process().memory.base(), gameRelease()->time_block));
+}
 
 // The Vulkan device and the renderer for the RSX thread. Built and destroyed on that thread; the
 // counters are published for the census, which reads them from another one.
@@ -472,11 +503,12 @@ tox2::PerfSource gamePerfSource() {
     return []() -> std::string {
         if (!gameTimeMapped()) return {};
         const std::uint8_t* base = tox2::process().memory.base();
+        const GameRelease& release = *gameRelease();
         std::string body = std::format("game dt {:.3f} interval {} frame {} jobs {}/{}/{}", readGameDt(),
-                                       tox2Read32(base, kGameFrameBlock), tox2Read64(base, kGameFrameBlock + 8),
-                                       tox2Read64(base, kGameTimeBlock + kGameJobCounters),
-                                       tox2Read64(base, kGameTimeBlock + kGameJobCounters + 8),
-                                       tox2Read64(base, kGameTimeBlock + kGameJobCounters + 0x10));
+                                       tox2Read32(base, release.frame_block), tox2Read64(base, release.frame_block + 8),
+                                       tox2Read64(base, release.time_block + kGameJobCounters),
+                                       tox2Read64(base, release.time_block + kGameJobCounters + 8),
+                                       tox2Read64(base, release.time_block + kGameJobCounters + 0x10));
         float min = 0.0f, max = 0.0f;
         if (gameDtWindow().take(min, max)) body += std::format(" dt-at-flips min {:.3f} max {:.3f}", min, max);
         return body;
@@ -833,6 +865,23 @@ int main(int argc, char** argv) {
     }
 
     loadGameParamSfo();
+    const GameRelease* release = gameRelease();
+    if (!release) {
+        tox2::logError("the generated code is for an unsupported release (title ID \"{}\")",
+                       std::string_view(kTox2PpuTitleId));
+        return static_cast<int>(tox2::ExitCode::LoadError);
+    }
+    // The executable is checked by hash, but the archive and movies come from the game directory, which may hold the
+    // other release.
+    const auto& sfo_strings = tox2::gameParamSfo().strings;
+    if (const auto disc = sfo_strings.find("TITLE_ID");
+        disc != sfo_strings.end() && disc->second != release->title_id) {
+        tox2::logError("the game directory holds {}, but this build is for {}", disc->second, release->title_id);
+        return static_cast<int>(tox2::ExitCode::LoadError);
+    }
+    tox2::setSystemLanguage(release->language);
+    tox2::setEnterButtonAssign(release->enter_button);
+    tox2::setSaveDialogText(release->save_dialog_text);
     tox2::setRsxFlipLimit(opt.frame_limit);
     tox2::setHostPrioritiesEnabled(opt.host_priorities);
     tox2::setYieldBackoffEnabled(opt.yield_backoff);
@@ -877,7 +926,7 @@ int main(int argc, char** argv) {
         return static_cast<int>(tox2::ExitCode::LoadError);
     }
 
-    // libsre sits directly above the executable, before anything else allocates from the main region.
+    // libsre sits above the executable, before anything else allocates from the main region.
     // By default it is the file the build wrote next to the executable.
     const std::filesystem::path libsre_path =
             opt.libsre.empty() ? elf_path.parent_path() / "libsre.reloc.elf" : opt.libsre;

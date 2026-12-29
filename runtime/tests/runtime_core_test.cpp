@@ -3584,13 +3584,14 @@ void testCellGame() {
     }
     tox2::configureVfs(game, root / "hdd");
 
-    enum Import : std::uint32_t { Create, Permit, ErrorDialog, DataCheck, BootCheck, ImportCount };
+    enum Import : std::uint32_t { Create, Permit, ErrorDialog, DataCheck, BootCheck, SetParam, ImportCount };
     const Tox2ImportInfo imports[] = {
             {0x00800000, 0x42a2e133, "cellGame", "cellGameCreateGameData"},
             {0x00800010, 0x70acec67, "cellGame", "cellGameContentPermit"},
             {0x00800020, 0xb0a1f8c6, "cellGame", "cellGameContentErrorDialog"},
             {0x00800030, 0xdb9819f3, "cellGame", "cellGameDataCheck"},
             {0x00800040, 0xf52639ea, "cellGame", "cellGameBootCheck"},
+            {0x00800050, 0xdaa5cd20, "cellGame", "cellGameSetParamString"},
     };
     tox2::installImports(imports, ImportCount);
     auto ctx = std::make_unique<Tox2PpuContext>();
@@ -3644,6 +3645,13 @@ void testCellGame() {
     CHECK(call(Permit, 0, usrdir, 0) == kParam);
     CHECK(call(Permit, info, usrdir, 0) == 0);
 
+    // Localised titles can be set only between a game data check and its permit.
+    put(scratch + 0x600, "Titre");
+    CHECK(call(SetParam, 4, scratch + 0x600, 0) == kFailure);
+    CHECK(call(DataCheck, 1, 0, 0) == 0);
+    CHECK(call(SetParam, 4, scratch + 0x600, 0) == 0x8002cb21);  // NOTSUPPORTED: not game data
+    CHECK(call(Permit, info, usrdir, 0) == 0);
+
     // Game data that does not exist yet: check, create, permit moves it into place.
     put(name, "TESTDATA");
     CHECK(call(DataCheck, 3, name, size) == 2);
@@ -3656,13 +3664,17 @@ void testCellGame() {
     CHECK(temp_dir.starts_with("/dev_hdd0/game/_GDATA_") && get(usrdir) == temp_dir + "/USRDIR");
     const stdfs::path hdd_game = root / "hdd" / "dev_hdd0" / "game";
     CHECK(stdfs::is_directory(hdd_game / temp_dir.substr(15) / "USRDIR"));
+    CHECK(call(SetParam, 4, scratch + 0x600, 0) == 0);
+    CHECK(call(SetParam, 4, 0, 0) == kParam);
+    CHECK(call(SetParam, 1, scratch + 0x600, 0) == kParam && call(SetParam, 22, scratch + 0x600, 0) == kParam);
     CHECK(call(Permit, info, usrdir, 0) == 0);
     CHECK(get(info) == "/dev_hdd0/game/TESTDATA" && get(usrdir) == "/dev_hdd0/game/TESTDATA/USRDIR");
     CHECK(stdfs::is_directory(hdd_game / "TESTDATA" / "USRDIR"));
     CHECK(!stdfs::exists(hdd_game / temp_dir.substr(15)));
     const auto written = tox2::readParamSfoFile(hdd_game / "TESTDATA" / "PARAM.SFO");
     CHECK(written && written->strings.at("CATEGORY") == "GD" && written->strings.at("TITLE") == "My title" &&
-          written->strings.at("TITLE_ID") == "TESTID001" && written->strings.at("VERSION") == "01.00");
+          written->strings.at("TITLE_ID") == "TESTID001" && written->strings.at("VERSION") == "01.00" &&
+          written->strings.at("TITLE_02") == "Titre");
 
     // The data now exists: no creation, a category mismatch is reported as broken.
     CHECK(call(DataCheck, 3, name, size) == 0);
@@ -4616,13 +4628,14 @@ void testCellSysutil() {
     const std::uint32_t scratch = p.main.allocate(0x10000, 0x10000);
     CHECK(scratch != 0);
 
-    enum Import : std::uint32_t { Register, Unregister, Check, EnableBgm, BgmStatus, ImportCount };
+    enum Import : std::uint32_t { Register, Unregister, Check, EnableBgm, BgmStatus, SystemParam, ImportCount };
     const Tox2ImportInfo imports[] = {
             {0x00800000, 0x9d98afa0, "cellSysutil", "cellSysutilRegisterCallback"},
             {0x00800010, 0x02ff3c1b, "cellSysutil", "cellSysutilUnregisterCallback"},
             {0x00800020, 0x189a74da, "cellSysutil", "cellSysutilCheckCallback"},
             {0x00800030, 0x220894e3, "cellSysutil", "cellSysutilEnableBgmPlayback"},
             {0x00800040, 0xa11552f6, "cellSysutil", "cellSysutilGetBgmPlaybackStatus"},
+            {0x00800050, 0x40e895d3, "cellSysutil", "cellSysutilGetSystemParamInt"},
     };
     tox2::installImports(imports, ImportCount);
     auto ctx = std::make_unique<Tox2PpuContext>();
@@ -4640,6 +4653,18 @@ void testCellSysutil() {
     const std::uint32_t cb = tox2::registerHostFunction("sysutilCallback", sysutilCallback);
     g_sysutil_callbacks.clear();
     g_sysutil_callback_hook = nullptr;
+
+    // The game learns the language and the enter button from the system settings.
+    tox2::setSystemLanguage(tox2::SystemLanguage::EnglishUs);
+    CHECK(call(SystemParam, 0x111, scratch) == 0 && tox2Read32(base, scratch) == 1);
+    tox2::setSystemLanguage(tox2::SystemLanguage::Japanese);
+    CHECK(call(SystemParam, 0x111, scratch) == 0 && tox2Read32(base, scratch) == 0);
+    CHECK(call(SystemParam, 0x112, scratch) == 0 && tox2Read32(base, scratch) == 0);
+    tox2::setEnterButtonAssign(tox2::EnterButtonAssign::Cross);
+    CHECK(call(SystemParam, 0x112, scratch) == 0 && tox2Read32(base, scratch) == 1);
+    tox2::setEnterButtonAssign(tox2::EnterButtonAssign::Circle);
+    CHECK(call(SystemParam, 0x112, 0) == kErrorValue);
+    CHECK(call(SystemParam, 0x999, scratch) == kErrorValue && tox2Read32(base, scratch) == 1);
 
     // Only slots 0..3 exist.
     CHECK(call(Register, 4, cb, 1) == kErrorValue);
@@ -7009,12 +7034,13 @@ void testCellSaveData() {
         dlg.message_answers = {SaveMessageResult::Yes};
         CHECK(run(ListSave) == 0);
         CHECK(dlg.lists.size() == 1 && dlg.lists[0].kind == SaveListKind::Save && dlg.lists[0].initial_row == 3);
-        CHECK((dlg.lists[0].titles ==
-               std::vector<std::string>{"A-sub", "B-sub", "M-sub", std::string(tox2::kNewDataTitle)}));
+        CHECK((dlg.lists[0].titles == std::vector<std::string>{"A-sub", "B-sub", "M-sub",
+                                                               std::string(tox2::saveDialogText().new_data_title)}));
         CHECK((dlg.lists[0].has_icon == std::vector<bool>{false, true, false, false}));
         CHECK((dlg.lists[0].is_new == std::vector<bool>{false, false, false, true}));
-        CHECK(dlg.lists[0].infos[3] == tox2::kNewDataLine && dlg.lists[0].infos[0].find("KB") != std::string::npos);
-        CHECK(dlg.messages.size() == 1 && dlg.messages[0] == tox2::kConfirmSaveNew &&
+        CHECK(dlg.lists[0].infos[3] == tox2::saveDialogText().new_data_line &&
+              dlg.lists[0].infos[0].find("KB") != std::string::npos);
+        CHECK(dlg.messages.size() == 1 && dlg.messages[0] == tox2::saveDialogText().confirm_save_new &&
               dlg.message_kinds[0] == DialogKind::YesNo);
         CHECK(g_save.list_calls == 1 && g_save.stat_dir == "FX_NEW001" && g_save.stat_is_new == 1);
 
@@ -7022,7 +7048,7 @@ void testCellSaveData() {
         setup(1, 0, 0);  // LISTHEAD
         CHECK(run(ListSave) == 1);
         CHECK(dlg.lists.size() == 1 && dlg.lists[0].initial_row == 1 && dlg.lists[0].titles.size() == 4 &&
-              dlg.lists[0].titles[0] == tox2::kNewDataTitle && dlg.lists[0].titles[1] == "A-sub");
+              dlg.lists[0].titles[0] == tox2::saveDialogText().new_data_title && dlg.lists[0].titles[1] == "A-sub");
         CHECK(g_save.stat_calls == 0 && dlg.messages.empty());
         setup(5, 0, 0);
         CHECK(run(ListSave) == 1 && dlg.lists[0].initial_row == 0);
@@ -7034,7 +7060,8 @@ void testCellSaveData() {
         CHECK(run(ListSave) == 1 && dlg.lists[0].titles[0] == "Fresh start" && dlg.lists[0].has_icon[0]);
         tox2Write32(base, icon_struct, 0);
         setup(5, 0, icon_struct);
-        CHECK(run(ListSave) == 1 && dlg.lists[0].titles[0] == tox2::kNewDataTitle && dlg.lists[0].has_icon[0]);
+        CHECK(run(ListSave) == 1 && dlg.lists[0].titles[0] == tox2::saveDialogText().new_data_title &&
+              dlg.lists[0].has_icon[0]);
         tox2Write32(base, icon_struct + 4, 225281);  // beyond the icon buffer limit: no icon
         setup(5, 0, icon_struct);
         CHECK(run(ListSave) == 1 && !dlg.lists[0].has_icon[0]);
@@ -7048,7 +7075,7 @@ void testCellSaveData() {
         CHECK(run(ListLoad) == 0);
         CHECK(dlg.lists.size() == 2 && dlg.lists[0].kind == SaveListKind::Load && dlg.lists[0].initial_row == 0 &&
               dlg.lists[1].initial_row == 2);
-        CHECK(dlg.messages.size() == 2 && dlg.messages[0].starts_with(tox2::kConfirmLoad) &&
+        CHECK(dlg.messages.size() == 2 && dlg.messages[0].starts_with(tox2::saveDialogText().confirm_load) &&
               dlg.messages[0].find("M-sub") != std::string::npos && dlg.messages[1].find("B-sub") != std::string::npos);
         CHECK(g_save.list_calls == 1 && g_save.stat_dir == "FX_SAVE02" && g_save.stat_is_new == 0);
 
@@ -7056,7 +7083,7 @@ void testCellSaveData() {
         setup(1, 2, 0);
         dlg.list_answers = {0};
         dlg.message_answers = {SaveMessageResult::Yes};
-        CHECK(run(ListSave) == 0 && dlg.messages[0].starts_with(tox2::kConfirmOverwrite) &&
+        CHECK(run(ListSave) == 0 && dlg.messages[0].starts_with(tox2::saveDialogText().confirm_overwrite) &&
               g_save.stat_dir == "FX_SAVE03");
 
         // A confirmation that cannot be shown is INTERNAL; back from the list is CELL_CANCEL.
@@ -7071,8 +7098,8 @@ void testCellSaveData() {
         setup(5, 0, 0);
         dlg.list_answers = {0};
         dlg.message_answers = {SaveMessageResult::Yes};
-        CHECK(run(ListLoad) == 0 && dlg.messages.size() == 1 && dlg.messages[0] == tox2::kConfirmLoadNew &&
-              g_save.stat_dir == "FX_NEW001");
+        CHECK(run(ListLoad) == 0 && dlg.messages.size() == 1 &&
+              dlg.messages[0] == tox2::saveDialogText().confirm_load_new && g_save.stat_dir == "FX_NEW001");
 
         // DIRNAME focus on a name that is not listed opens on row 0 (no newest-entry choice).
         setup(0, 2, 0);
@@ -7129,7 +7156,7 @@ void testCellSaveData() {
         errorSetup(-4);
         dlg.message_answers = {SaveMessageResult::Failed};
         CHECK(autoLoad(1) == kErrCbResult);
-        CHECK(dlg.messages.size() == 1 && dlg.messages[0] == tox2::kErrorNoData &&
+        CHECK(dlg.messages.size() == 1 && dlg.messages[0] == tox2::saveDialogText().error_no_data &&
               dlg.message_kinds[0] == DialogKind::Ok);
         CHECK(logged("error dialog (headless, not shown): there is no save data"));
         dlg.is_interactive = true;
@@ -7138,9 +7165,11 @@ void testCellSaveData() {
               logged("error dialog: there is no save data") && !logged("headless"));
         dlg.is_interactive = false;
         errorSetup(-2);
-        CHECK(autoLoad(1) == kErrCbResult && dlg.messages.size() == 1 && dlg.messages[0] == tox2::kErrorFailure);
+        CHECK(autoLoad(1) == kErrCbResult && dlg.messages.size() == 1 &&
+              dlg.messages[0] == tox2::saveDialogText().error_failure);
         errorSetup(-3);
-        CHECK(autoLoad(1) == kErrCbResult && dlg.messages.size() == 1 && dlg.messages[0] == tox2::kErrorBroken);
+        CHECK(autoLoad(1) == kErrCbResult && dlg.messages.size() == 1 &&
+              dlg.messages[0] == tox2::saveDialogText().error_broken);
         errorSetup(-4);
         CHECK(autoLoad(0) == kErrCbResult && dlg.messages.empty() && logged("no dialog requested"));
         errorSetup(9);  // a result without a dialog is a parameter error
@@ -7149,23 +7178,27 @@ void testCellSaveData() {
         CHECK(autoLoad(1) == kErrCbResult && dlg.messages.size() == 1 && dlg.messages[0].empty());
         errorSetup(-1);
         CHECK(autoLoad(1) == kErrCbResult && dlg.messages.size() == 1 &&
-              dlg.messages[0].starts_with(tox2::kErrorNoSpace) && dlg.messages[0].find("KB") != std::string::npos);
+              dlg.messages[0].starts_with(tox2::saveDialogText().error_no_space) &&
+              dlg.messages[0].find("KB") != std::string::npos);
 
         // ListSave2 and the Fixed functions always ask for the error dialog.
         errorSetup(0);
         g_save.list_result = -4;
         put(prefix, "FX_");
-        CHECK(run(ListSave) == kErrCbResult && dlg.messages.size() == 1 && dlg.messages[0] == tox2::kErrorNoData);
+        CHECK(run(ListSave) == kErrCbResult && dlg.messages.size() == 1 &&
+              dlg.messages[0] == tox2::saveDialogText().error_no_data);
         errorSetup(0);
         g_save.fixed_result = -3;
-        CHECK(fixedLoad() == kErrCbResult && dlg.messages.size() == 1 && dlg.messages[0] == tox2::kErrorBroken);
+        CHECK(fixedLoad() == kErrCbResult && dlg.messages.size() == 1 &&
+              dlg.messages[0] == tox2::saveDialogText().error_broken);
 
         // NOREPEAT shows the same error once.
         tox2::resetCellSaveData();
         errorSetup(-4);
         CHECK(autoLoad(2) == kErrCbResult && autoLoad(2) == kErrCbResult && dlg.messages.size() == 1);
         errorSetup(-3);  // a different error shows again
-        CHECK(autoLoad(2) == kErrCbResult && dlg.messages.size() == 1 && dlg.messages[0] == tox2::kErrorBroken);
+        CHECK(autoLoad(2) == kErrCbResult && dlg.messages.size() == 1 &&
+              dlg.messages[0] == tox2::saveDialogText().error_broken);
 
         tox2::resetSaveDialog();
         tox2Write32(base, new_data + 8, 0);

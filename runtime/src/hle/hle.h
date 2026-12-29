@@ -66,6 +66,10 @@ void resetSceNpTrophy();
 // (Register/Unregister/CheckCallback) and the BGM playback status.
 std::span<const HleEntry> cellSysutilHandlers();
 
+// The console's language setting (CELL_SYSUTIL_LANG_*). Set once before the guest runs; Japanese until then.
+enum class SystemLanguage : std::uint32_t { Japanese = 0, EnglishUs = 1 };
+void setSystemLanguage(SystemLanguage language);
+
 // Status codes passed to cellSysutil callbacks (CELL_SYSUTIL_*) and the module's error codes.
 inline constexpr std::uint64_t kSysutilRequestExitGame = 0x0101;
 inline constexpr std::uint64_t kSysutilDrawingBegin = 0x0121;

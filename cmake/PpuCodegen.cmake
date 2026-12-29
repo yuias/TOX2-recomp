@@ -23,7 +23,7 @@ function(tox2_ppu_codegen_options target)
   target_include_directories(${target} PRIVATE ${CMAKE_SOURCE_DIR}/runtime/include)
 endfunction()
 
-# Hand-written replacements of recompiled guest functions (config/ppu_overrides.json lists their entries).
+# Hand-written replacements of recompiled guest functions (config/<title ID>/ppu_overrides.json lists their entries).
 # They are an OBJECT library so that the definitions of fn_<addr> are linked whether or not anything
 # in an archive references them, and so that no archive order matters. The unit test links them against
 # fakes and needs no generated tree. Call after tox2_runtime_core is defined and before
@@ -33,19 +33,27 @@ set(TOX2_PPU_OVERRIDE_SOURCES
   runtime/src/ppu_overrides/dlc_check.c
   runtime/src/ppu_overrides/field_hud.c)
 
+# The guest addresses differ between the releases (runtime/src/ppu_overrides/guest_symbols.h), so each has its own
+# library and test; the generated tree names the one it needs.
+set(TOX2_TITLE_IDS BLJS10188 BLUS31397)
+
 function(tox2_ppu_add_overrides)
-  add_library(tox2_ppu_overrides OBJECT ${TOX2_PPU_OVERRIDE_SOURCES})
-  tox2_ppu_codegen_options(tox2_ppu_overrides)
+  foreach(title_id IN LISTS TOX2_TITLE_IDS)
+    set(library tox2_ppu_overrides_${title_id})
+    add_library(${library} OBJECT ${TOX2_PPU_OVERRIDE_SOURCES})
+    tox2_ppu_codegen_options(${library})
+    target_compile_definitions(${library} PRIVATE TOX2_TARGET_${title_id})
 
-  add_executable(tox2_ppu_overrides_tests
-    runtime/tests/ppu_overrides_test.cpp
-    $<TARGET_OBJECTS:tox2_ppu_overrides>)
-  target_compile_options(tox2_ppu_overrides_tests PRIVATE ${TOX2_ARCH_FLAGS} -Wall -Wextra)
-  target_link_libraries(tox2_ppu_overrides_tests PRIVATE tox2_runtime_core)
+    set(tests tox2_ppu_overrides_tests_${title_id})
+    add_executable(${tests} runtime/tests/ppu_overrides_test.cpp $<TARGET_OBJECTS:${library}>)
+    target_compile_options(${tests} PRIVATE ${TOX2_ARCH_FLAGS} -Wall -Wextra)
+    target_compile_definitions(${tests} PRIVATE TOX2_TARGET_${title_id})
+    target_link_libraries(${tests} PRIVATE tox2_runtime_core)
 
-  add_test(NAME ppu_overrides COMMAND tox2_ppu_overrides_tests)
-  set_tests_properties(ppu_overrides PROPERTIES
-    PASS_REGULAR_EXPRESSION "ppu overrides tests: [0-9]+ passed, 0 failed")
+    add_test(NAME ppu_overrides_${title_id} COMMAND ${tests})
+    set_tests_properties(ppu_overrides_${title_id} PROPERTIES
+      PASS_REGULAR_EXPRESSION "ppu overrides tests: [0-9]+ passed, 0 failed")
+  endforeach()
 endfunction()
 
 # Adds the generated PPU tree and its link test when TOX2_PPU_GENERATED_DIR is set. Call after
@@ -70,6 +78,13 @@ function(tox2_ppu_add_generated_tree)
   endif()
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${sources_file}")
   include("${sources_file}")
+  if(NOT "${TOX2_PPU_GENERATED_TITLE_ID}" IN_LIST TOX2_TITLE_IDS)
+    message(FATAL_ERROR
+      "TOX2: ${generated_dir} was not generated from a supported release, or by an older version of the tools. "
+      "Generate it again with: python tools/ps3tool.py emit <EBOOT.elf> --out ${TOX2_PPU_GENERATED_DIR}")
+  endif()
+  set(TOX2_PPU_GENERATED_TITLE_ID "${TOX2_PPU_GENERATED_TITLE_ID}" PARENT_SCOPE)
+  set(overrides tox2_ppu_overrides_${TOX2_PPU_GENERATED_TITLE_ID})
 
   # libsre is part of the program: the game's cellSpurs imports are bound to its recompiled exports.
   set(libsre_sources_file "${generated_dir}/libsre/libsre_sources.cmake")
@@ -81,7 +96,7 @@ function(tox2_ppu_add_generated_tree)
   endif()
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${libsre_sources_file}")
   include("${libsre_sources_file}")
-  message(STATUS "TOX2: generated PPU code from ${generated_dir} (with libsre)")
+  message(STATUS "TOX2: generated PPU code of ${TOX2_PPU_GENERATED_TITLE_ID} from ${generated_dir} (with libsre)")
 
   # The SPU tables are part of the program too: the game's SPURS tasks are recompiled SPU code.
   set(spu_sources_file "${generated_dir}/spu/spu_sources.cmake")
@@ -102,7 +117,7 @@ function(tox2_ppu_add_generated_tree)
   # tox2_spu_add_generated_tree, which runs after this function.
   target_link_libraries(tox2_ppu_link_test PRIVATE tox2_ppu_generated tox2_spu_generated tox2_ppu_stub tox2_spu_stub)
   # The objects define the overridden fn_<addr> symbols; the generated tree only holds the renamed bodies.
-  target_sources(tox2_ppu_link_test PRIVATE $<TARGET_OBJECTS:tox2_ppu_overrides>)
+  target_sources(tox2_ppu_link_test PRIVATE $<TARGET_OBJECTS:${overrides}>)
 
   add_test(NAME ppu_link COMMAND tox2_ppu_link_test)
   set_tests_properties(ppu_link PROPERTIES PASS_REGULAR_EXPRESSION "ppu link ok")
@@ -115,7 +130,7 @@ function(tox2_ppu_add_generated_tree)
   if(WIN32)
     target_link_libraries(tox2_game PRIVATE tox2_audio_wasapi tox2_input_gameinput)
   endif()
-  target_sources(tox2_game PRIVATE $<TARGET_OBJECTS:tox2_ppu_overrides>)
+  target_sources(tox2_game PRIVATE $<TARGET_OBJECTS:${overrides}>)
 
   # Pins how far the game gets; updated by whoever moves the milestone.
   include("${CMAKE_SOURCE_DIR}/cmake/game_boot.cmake")

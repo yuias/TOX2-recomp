@@ -22,7 +22,7 @@ function(tox2_bench_add)
   target_link_libraries(tox2_bench PRIVATE tox2_spu_generated tox2_runtime_core tox2_render tox2_crypto)
 
   # The LZMA case reads a real item, so it is registered under the conditions of spu_lzma_inflate.
-  if(NOT TOX2_GAME_DIR STREQUAL "" AND NOT TOX2_EBOOT_ELF STREQUAL "")
+  if(TARGET tox2_spu_lzma_inflate_test)
     add_test(NAME bench_spu_lzma
       COMMAND tox2_bench spu-lzma --game-dir "${TOX2_GAME_DIR}" --elf "${TOX2_EBOOT_ELF}"
               --iterations 2 --warmup 1)

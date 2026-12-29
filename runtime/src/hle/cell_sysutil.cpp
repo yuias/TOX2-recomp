@@ -29,6 +29,7 @@
 #include "core/param_sfo.h"
 #include "tox2/ppu_context.h"
 #include "hle/hle.h"
+#include "input/pad_buttons.h"
 #include "lv2/cell_error.h"
 
 namespace tox2 {
@@ -38,6 +39,10 @@ constexpr char kModule[] = "cellSysutil";
 constexpr char kAvconfExtModule[] = "cellSysutilAvconfExt";
 
 constexpr std::uint32_t kSlotCount = 4;
+
+// CELL_SYSUTIL_SYSTEMPARAM_ID_*. The values of ENTER_BUTTON_ASSIGN are 0 (circle) and 1 (cross).
+constexpr std::uint32_t kSystemParamLang = 0x0111;
+constexpr std::uint32_t kSystemParamEnterButtonAssign = 0x0112;
 
 // CellSysutilBgmPlaybackStatus: u8 playerState, u8 enableState, char contentId[16],
 // u8 currentFadeRatio, char reserved[13].
@@ -55,6 +60,7 @@ struct Slot {
 std::array<Slot, kSlotCount> g_slots;
 std::deque<SysutilCall> g_queue;
 bool g_draw_started = false;
+SystemLanguage g_language = SystemLanguage::Japanese;
 // Read by the kernel-free getBgmPlaybackStatus, so every access goes through a relaxed atomic_ref.
 std::uint8_t g_bgm_enable_state = kBgmDisable;
 
@@ -490,11 +496,33 @@ void audioOutConfigure(Tox2PpuContext* ctx, std::uint8_t* base) {
     ctx->gpr[3] = kCellOk;
 }
 
+// cellSysutilGetSystemParamInt(s32 id, s32* value). Only the settings the game asks for are known.
+void getSystemParamInt(Tox2PpuContext* ctx, std::uint8_t* base) {
+    const std::uint32_t id = argU32(ctx, 0);
+    const std::uint32_t value_addr = argU32(ctx, 1);
+    if (value_addr == 0) {
+        ctx->gpr[3] = kSysutilErrorValue;
+        return;
+    }
+    std::uint32_t value = 0;
+    switch (id) {
+        case kSystemParamLang: value = static_cast<std::uint32_t>(g_language); break;
+        case kSystemParamEnterButtonAssign: value = enterButtonAssign() == EnterButtonAssign::Cross ? 1 : 0; break;
+        default:
+            logWarn("tox2: sysutil: cellSysutilGetSystemParamInt: id {:#x} is not implemented", id);
+            ctx->gpr[3] = kSysutilErrorValue;
+            return;
+    }
+    tox2Write32(base, value_addr, value);
+    ctx->gpr[3] = kCellOk;
+}
+
 constexpr HleEntry kHandlers[] = {
         {kModule, 0x02ff3c1b, "cellSysutilUnregisterCallback", unregisterCallback},
         {kModule, 0x0bae8772, "cellVideoOutConfigure", videoOutConfigure},
         {kModule, 0x189a74da, "cellSysutilCheckCallback", checkCallback},
         {kModule, 0x220894e3, "cellSysutilEnableBgmPlayback", enableBgmPlayback},
+        {kModule, 0x40e895d3, "cellSysutilGetSystemParamInt", getSystemParamInt},
         {kModule, 0x4692ab35, "cellAudioOutConfigure", audioOutConfigure},
         {kModule, 0x887572d5, "cellVideoOutGetState", videoOutGetState},
         {kModule, 0x9d98afa0, "cellSysutilRegisterCallback", registerCallback},
@@ -511,6 +539,8 @@ constexpr HleEntry kHandlers[] = {
 }  // namespace
 
 std::span<const HleEntry> cellSysutilHandlers() { return kHandlers; }
+
+void setSystemLanguage(SystemLanguage language) { g_language = language; }
 
 void queueSysutilCall(SysutilCall call) { g_queue.push_back(std::move(call)); }
 

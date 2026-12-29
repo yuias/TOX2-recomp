@@ -13,7 +13,13 @@ constexpr std::int32_t kResultErrBroken = -3;
 constexpr std::int32_t kResultErrNoData = -4;
 constexpr std::int32_t kResultErrInvalid = -5;
 
+const SaveDialogText* g_text = &kSaveDialogTextJapanese;
+
 }  // namespace
+
+const SaveDialogText& saveDialogText() { return *g_text; }
+
+void setSaveDialogText(const SaveDialogText& text) { g_text = &text; }
 
 std::string formatSaveSize(std::uint64_t bytes) {
     const std::uint64_t kb = (bytes + 999) / 1000;
@@ -54,11 +60,11 @@ std::string saveConfirmText(std::string_view question, std::string_view title, s
 std::optional<std::string> saveErrorText(std::int32_t cb_result, std::int32_t need_kb, std::string_view invalid_msg) {
     switch (cb_result) {
         case kResultErrNoSpace:
-            return std::string(kErrorNoSpace) + "\n\n" + std::string(kErrorNeedSpaceLabel) + std::to_string(need_kb) +
-                   " KB";
-        case kResultErrFailure: return std::string(kErrorFailure);
-        case kResultErrBroken: return std::string(kErrorBroken);
-        case kResultErrNoData: return std::string(kErrorNoData);
+            return std::string(saveDialogText().error_no_space) + "\n\n" +
+                   std::string(saveDialogText().error_need_space_label) + std::to_string(need_kb) + " KB";
+        case kResultErrFailure: return std::string(saveDialogText().error_failure);
+        case kResultErrBroken: return std::string(saveDialogText().error_broken);
+        case kResultErrNoData: return std::string(saveDialogText().error_no_data);
         case kResultErrInvalid: return std::string(invalid_msg);
         default: return std::nullopt;
     }
