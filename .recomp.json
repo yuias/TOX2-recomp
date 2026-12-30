@@ -1,0 +1,13 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Tales of Xillia 2",
+  "wikidata": "Q2355468",
+  "system": "PS3",
+  "type": "recomp",
+  "status": "in-progress",
+  "targets": ["Windows", "macOS"],
+  "original": [
+    {"region": "Japan", "serial": "BLJS10188"},
+    {"region": "North America", "serial": "BLUS31397"}
+  ]
+}
